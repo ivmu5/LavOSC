@@ -1,4 +1,7 @@
 using Laveyana.LavOSC;
+using Laveyana.LavOSC.Diagnostics;
+using System.IO.Compression;
+using System.Diagnostics.Tracing;
 using Laveyana.Maui.UI.Core;
 using Laveyana.Maui.UI.Layout;
 using Laveyana.Maui.UI.Navigation;
@@ -56,6 +59,54 @@ CheckJobLifetime().GetAwaiter().GetResult();
 Console.WriteLine("LavOSC job lifetime checks passed.");
 CheckWorkspace();
 Console.WriteLine("LavOSC route and workspace geometry checks passed.");
+CheckDiagnostics().GetAwaiter().GetResult();
+Console.WriteLine("LavOSC combined diagnostics checks passed.");
+
+static async Task CheckDiagnostics()
+{
+    string directory = Path.Combine(Path.GetTempPath(), "lavosc-diag-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        var buffer = new UiDiagnosticBuffer(16);
+        var shared = new UiDiagnostics(TimeProvider.System, buffer);
+        await using (var journal = new OscDiagnosticJournal(buffer, shared, Path.Combine(directory, "events")))
+        {
+            journal.Start();
+            shared.TryWrite("navigation", "library-event");
+            journal.Record("osc", "receiver.started");
+            try { throw new InvalidOperationException("PRIVATE 192.0.2.1 C:/private.dll"); }
+            catch (Exception failure) { journal.Failure("ui", "test.crash", failure, fatal: true); }
+            Require(journal.Checkpoint(), "checkpoint failed");
+            Require(journal.ReadHistory(true).Contains("InvalidOperationException"), "crash absent in history");
+            journal.Configure(false);
+            int count = buffer.Capture().Count;
+            journal.Record("osc", "disabled");
+            shared.TryWrite("navigation", "disabled");
+            Require(buffer.Capture().Count == count, "disabled capture accepted events");
+            string zip = journal.Export(directory);
+            using (var archive = ZipFile.OpenRead(zip))
+            {
+                string contents = string.Join("\n", archive.Entries.Select(entry =>
+                {
+                    using var reader = new StreamReader(entry.Open());
+                    return reader.ReadToEnd();
+                }));
+                Require(contents.Contains("library-event") && contents.Contains("receiver.started"), "unified events absent");
+                Require(contents.Contains("test.crash") && contents.Contains("InvalidOperationException"), "crash report absent");
+                Require(!contents.Contains("PRIVATE") && !contents.Contains("192.0.2.1") &&
+                    !contents.Contains("private.dll"), "private payload leaked");
+            }
+        }
+        var reopenedBuffer = new UiDiagnosticBuffer(16);
+        await using var reopened = new OscDiagnosticJournal(reopenedBuffer,
+            new UiDiagnostics(TimeProvider.System, reopenedBuffer), Path.Combine(directory, "events"));
+        Require(reopened.ReadHistory(true).Contains("test.crash") ||
+            reopened.ReadHistory(true).Contains("InvalidOperationException"), "previous crash lost");
+        reopened.Clear();
+        Require(!reopened.ReadHistory(true).Contains("InvalidOperationException"), "clear retained crash");
+    }
+    finally { if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true); }
+}
 
 static void CheckWorkspace()
 {

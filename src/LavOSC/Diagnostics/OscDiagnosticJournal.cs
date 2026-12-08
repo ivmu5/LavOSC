@@ -43,7 +43,11 @@ public sealed class OscDiagnosticJournal : IAsyncDisposable
         lock (storage)
         {
             if (enabled == collect) return;
-            if (!collect && buffer.Enabled) CheckpointLocked();
+            if (!collect && buffer.Enabled)
+            {
+                try { CheckpointLocked(); }
+                catch (Exception ex) { storageFailed = true; Debug.WriteLine(ex.GetType().Name); }
+            }
             buffer.Enabled = enabled = collect;
             if (collect) Record("system", "collection.enabled");
         }
@@ -156,8 +160,15 @@ public sealed class OscDiagnosticJournal : IAsyncDisposable
 
     private IEnumerable<string> ReportFiles() => Directory.Exists(directory)
         ? Directory.EnumerateFiles(directory, "*.json").Where(path =>
-            Path.GetFileName(path).EndsWith(".events.json", StringComparison.Ordinal) ||
-            Path.GetFileName(path).EndsWith(".crash.json", StringComparison.Ordinal))
+        {
+            string name = Path.GetFileName(path);
+            int separator = name.IndexOf('.');
+            if (separator != 50 || name[17] != '_' ||
+                !name.AsSpan(0, 17).ToString().All(char.IsAsciiDigit) ||
+                !Guid.TryParseExact(name.AsSpan(18, 32), "N", out _)) return false;
+            return name.EndsWith(".events.json", StringComparison.Ordinal) ||
+                name.EndsWith(".crash.json", StringComparison.Ordinal);
+        })
         : [];
 
     private void TrimLocked()
@@ -172,6 +183,54 @@ public sealed class OscDiagnosticJournal : IAsyncDisposable
         buffer.Capture().Where(item => !errorsOnly || item.HasError ||
             item.Level is EventLevel.Error or EventLevel.Critical).Reverse().Take(100).ToArray();
 
+    public string ReadHistory(bool errorsOnly)
+    {
+        lock (storage)
+        {
+            var lines = new List<string>();
+            // Crash summaries precede ordinary events, including prior launches.
+            foreach (var path in ReportFiles().Where(p => p.EndsWith(".crash.json", StringComparison.Ordinal))
+                .OrderByDescending(p => p, StringComparer.Ordinal).Take(RetainedSessions))
+            {
+                try
+                {
+                    if (new FileInfo(path).Length > 128 * 1024) continue;
+                    using var json = JsonDocument.Parse(File.ReadAllBytes(path));
+                    var crash = json.RootElement;
+                    lines.Add($"{crash.GetProperty("time").GetDateTimeOffset().ToLocalTime():dd.MM HH:mm:ss} · авария · {crash.GetProperty("exception").GetString()} · HRESULT {crash.GetProperty("hresult")}");
+                    foreach (var frame in crash.GetProperty("frames").EnumerateArray().Take(12))
+                        lines.Add("    " + frame.GetString());
+                }
+                catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException or KeyNotFoundException)
+                { lines.Add("Не удалось прочитать одну запись аварии."); }
+            }
+            foreach (var item in Recent(errorsOnly))
+                lines.Add($"{item.Timestamp.ToLocalTime():dd.MM HH:mm:ss} · {item.Level} · {item.Subsystem}/{item.Name}" +
+                    (item.Metric is double number ? $" · {number:G6}" : ""));
+            foreach (var path in ReportFiles().Where(p => p != SnapshotPath && p.EndsWith(".events.json", StringComparison.Ordinal))
+                .OrderByDescending(p => p, StringComparer.Ordinal))
+            {
+                if (lines.Count >= 180) break;
+                try
+                {
+                    if (new FileInfo(path).Length > 4 * 1024 * 1024) continue;
+                    using var json = JsonDocument.Parse(File.ReadAllBytes(path));
+                    foreach (var item in json.RootElement.GetProperty("samples").EnumerateArray().Reverse())
+                    {
+                        string? level = item.GetProperty("level").GetString();
+                        if (errorsOnly && level is not ("Error" or "Critical") && !item.TryGetProperty("error", out _)) continue;
+                        lines.Add($"{item.GetProperty("time").GetDateTimeOffset().ToLocalTime():dd.MM HH:mm:ss} · {level} · {item.GetProperty("subsystem").GetString()}/{item.GetProperty("name").GetString()}" +
+                            (item.TryGetProperty("value", out var value) ? $" · {value}" : ""));
+                        if (lines.Count >= 180) break;
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or JsonException or InvalidOperationException or KeyNotFoundException)
+                { lines.Add("Не удалось прочитать один журнал."); }
+            }
+            return lines.Count == 0 ? "Нет сохранённых событий." : string.Join("\n", lines);
+        }
+    }
+
     public string Export(string destinationDirectory)
     {
         lock (storage)
@@ -182,7 +241,7 @@ public sealed class OscDiagnosticJournal : IAsyncDisposable
             try
             {
                 using var archive = new ZipArchive(new FileStream(destination, FileMode.CreateNew), ZipArchiveMode.Create);
-                foreach (string file in ReportFiles().Where(path => path != SnapshotPath))
+                foreach (string file in ReportFiles().Where(path => path != SnapshotPath).OrderByDescending(path => path, StringComparer.Ordinal).Take(2 * RetainedSessions))
                     archive.CreateEntryFromFile(file, "sessions/" + Path.GetFileName(file), CompressionLevel.Optimal);
                 using (var current = archive.CreateEntry("sessions/" + session + ".events.json").Open())
                     buffer.ExportAsync(current).GetAwaiter().GetResult();
@@ -222,6 +281,7 @@ public sealed class OscDiagnosticJournal : IAsyncDisposable
         if (worker is not null) await worker.ConfigureAwait(false);
         Record("system", "session.end");
         if (Enabled) await Task.Run(Checkpoint).ConfigureAwait(false);
+        buffer.Enabled = false;
         stop.Dispose();
     }
 }

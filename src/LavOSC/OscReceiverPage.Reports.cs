@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Diagnostics.Tracing;
 using Laveyana.LavOSC.Diagnostics;
+using Laveyana.LavOSC.Modules.Wheel;
 using Laveyana.Maui.UI.Controls;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Storage;
@@ -12,6 +13,7 @@ internal sealed partial class OscReceiverPage
     private readonly OscDiagnosticJournal reports;
     private long nextDiagnosticSample;
     private long lastHandlerErrors, lastMalformed;
+    private bool receiverHadError;
     private bool reportsBusy;
 
     // Sampling is independent of page visibility, but never runs per OSC packet.
@@ -24,6 +26,9 @@ internal sealed partial class OscReceiverPage
         var input = receiver?.Snapshot();
         var routing = router.Snapshot();
         reports.Metric("osc", "receiver.active", input?.Listening == true ? 1 : 0);
+        bool receiverError = input?.Error is not null;
+        if (receiverError && !receiverHadError) reports.Record("osc", "receiver.failed", EventLevel.Error);
+        receiverHadError = receiverError;
         if (input is not null)
         {
             reports.Metric("osc", "packets.total", input.Packets);
@@ -84,20 +89,16 @@ internal sealed partial class OscReceiverPage
             status.Text = reports.Enabled ? "Сбор включён." : "Сбор отключён. Сохранённые данные остаются доступными.";
         });
 
-        void ShowRecent(bool errorsOnly)
+        async Task ShowRecent(bool errorsOnly)
         {
-            var samples = reports.Recent(errorsOnly);
-            details.Text = samples.Count == 0 ? "Нет событий текущего запуска." :
-                string.Join("\n", samples.Select(item =>
-                    $"{item.Timestamp.ToLocalTime():HH:mm:ss} · {item.Level} · {item.Subsystem}/{item.Name}" +
-                    (item.Metric is double number ? $" · {number:G6}" : "")));
+            details.Text = await Task.Run(() => reports.ReadHistory(errorsOnly));
             details.IsVisible = true;
-            status.Text = $"Событий: {samples.Count}. Перезаписано в буфере: {reports.OverwrittenCount}.";
+            status.Text = $"Перезаписано в буфере: {reports.OverwrittenCount}.";
             if (reports.StorageFailed) status.Text += " Ошибка сохранения журнала.";
         }
 
-        history.Clicked += (_, _) => ShowRecent(false);
-        errors.Clicked += (_, _) => ShowRecent(true);
+        history.Clicked += async (_, _) => await RunAsync(() => ShowRecent(false));
+        errors.Clicked += async (_, _) => await RunAsync(() => ShowRecent(true));
         export.Clicked += async (_, _) => await RunAsync(async () =>
         {
             status.Text = "Подготовка отчёта…";
@@ -127,7 +128,7 @@ internal sealed partial class OscReceiverPage
             Ui.Section("Сбор и хранение", Ui.SettingRow("Собирать диагностику", enabled),
                 Caption("События LavOSC и библиотеки объединены. До 4096 последних событий на запуск, до 5 сохранённых запусков. Без IP-адресов, содержимого OSC и путей к файлам.")),
             Ui.Section("Просмотр", history, errors, details,
-                Caption("Просмотр — текущий запуск. ZIP включает предыдущие сохранённые запуски и записи аварий.")),
+                Caption("Последние события и аварии текущего и предыдущих запусков. ZIP содержит полный сохранённый буфер.")),
             Ui.Section("Экспорт", Caption("Архив содержит технические события, сведения о версиях и стеки аварий без сообщений исключений."), export, status),
             Ui.Section("Очистка", clear));
     }

@@ -30,6 +30,8 @@ public sealed class LavOscApplication : Application
 
     protected override Window CreateWindow(IActivationState? activationState)
     {
+        try
+        {
         var page = new OscReceiverPage(modules, reports);
         var window = new Window(page)
         {
@@ -39,5 +41,11 @@ public sealed class LavOscApplication : Application
         var applicationScope = scopes.CreateApplication();
         page.AttachWorkspace(window, applicationScope);
         return window;
+        }
+        catch (Exception failure)
+        {
+            reports.Failure("system", "window.create-failed", failure, fatal: true);
+            throw;
+        }
     }
 }
