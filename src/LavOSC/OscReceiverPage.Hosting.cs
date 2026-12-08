@@ -149,7 +149,6 @@ internal sealed partial class OscReceiverPage
                 {
                     header.IsVisible = false;
                     workspace.Root.Margin = new Thickness(0, chrome.ContentInset, 0, 0);
-                    AttachCaptionReconciliation(window);
                     AttachPageTitle(window, chrome.ContentInset);
                 }
                 ApplyAppearanceToWindow(window);
@@ -183,7 +182,6 @@ internal sealed partial class OscReceiverPage
                     workspace.LayoutChanged -= OnWorkspaceLayoutChanged;
                     CleanupStep(DetachSettingsRail);
                     CleanupStep(DetachPageTitle);
-                    CleanupStep(DetachCaptionReconciliation);
                     CleanupStep(() => chrome?.Dispose());
                     CleanupStep(() => navigation?.RequestStop());
                     try
