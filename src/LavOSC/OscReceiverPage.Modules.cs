@@ -1,3 +1,4 @@
+using Laveyana.Maui.UI.Themes;
 using Laveyana.LavOSC.Core;
 using Laveyana.LavOSC.Modules.Pedals;
 using Microsoft.Maui;
@@ -38,7 +39,7 @@ internal sealed partial class OscReceiverPage
         SemanticProperties.SetDescription(bar, name);
         return new Border
         {
-            BackgroundColor = PulseVisuals.Recessed,
+            BackgroundColor = ColorFor(UiColorRole.Overlay),
             StrokeThickness = 0,
             StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 8 },
             Padding = new Thickness(10, 6),

@@ -1,3 +1,5 @@
+using Laveyana.Maui.UI.Controls;
+using Laveyana.Maui.UI.Themes;
 using System.Runtime.InteropServices;
 using Laveyana.LavOSC.Core;
 using Laveyana.LavOSC.Modules.Pedals;
@@ -5,7 +7,6 @@ using Laveyana.LavOSC.Modules.Wheel;
 using Microsoft.Maui;
 using Microsoft.Maui.ApplicationModel.DataTransfer;
 using Microsoft.Maui.Controls;
-using Microsoft.Maui.Storage;
 using Microsoft.Maui.Storage;
 
 namespace Laveyana.LavOSC;
@@ -19,9 +20,9 @@ internal sealed partial class OscReceiverPage
     private readonly SearchBar moduleSearch = new()
     {
         Placeholder = "Название или OSC-адрес", TextColor = Text, PlaceholderColor = Muted,
-        FontFamily = PulseVisuals.Font, FontSize = 13
+        FontFamily = "Inter", FontSize = 13
     };
-    private readonly Switch pinnedOnly = new() { OnColor = Accent };
+    private readonly Switch pinnedOnly = Ui.Switch();
     private readonly CollectionView moduleList = new() { SelectionMode = SelectionMode.Single };
     private ModuleEntry wheelModule = null!;
     private ModuleEntry pedalsModule = null!;
@@ -51,7 +52,7 @@ internal sealed partial class OscReceiverPage
         moduleList.EmptyView = Caption("Модули не найдены.");
         moduleList.SelectionChanged += (_, _) =>
         {
-            if (!updatingModuleList && catalog?.IsVisible == true)
+            if (!updatingModuleList && ReferenceEquals(activeSection, catalog))
                 ShowModuleDetails();
         };
         moduleSearch.TextChanged += (_, _) => FilterModules();
@@ -78,7 +79,7 @@ internal sealed partial class OscReceiverPage
             RowDefinitions = { new RowDefinition(GridLength.Star), lowerRow }
         };
         var listPanel = Card(listColumn);
-        listPanel.BackgroundColor = PulseVisuals.Surface;
+        listPanel.BackgroundColor = ColorFor(UiColorRole.Surface);
         listPanel.Padding = new Thickness(10);
         panes.Add(listPanel);
         panes.Add(moduleDetailsScroll, 1);
@@ -114,7 +115,8 @@ internal sealed partial class OscReceiverPage
         address.FontFamily = "Consolas";
         address.LineBreakMode = LineBreakMode.TailTruncation;
         address.SetBinding(Label.TextProperty, nameof(ModuleEntry.Address));
-        var state = new Switch { OnColor = Accent, VerticalOptions = LayoutOptions.Center };
+        var state = Ui.Switch();
+        state.VerticalOptions = LayoutOptions.Center;
         state.SetBinding(IsEnabledProperty, nameof(ModuleEntry.Available));
         state.SetBinding(Switch.IsToggledProperty, nameof(ModuleEntry.IsEnabled), BindingMode.OneWay);
         SemanticProperties.SetDescription(state, "Включить или отключить модуль");
@@ -142,7 +144,7 @@ internal sealed partial class OscReceiverPage
             Setters =
             {
                 new Setter { Property = Button.TextColorProperty, Value = Accent },
-                new Setter { Property = BackgroundColorProperty, Value = PulseVisuals.Selected }
+                new Setter { Property = BackgroundColorProperty, Value = ColorFor(UiColorRole.Selected) }
             }
         });
         pinned.Clicked += (_, _) =>
@@ -178,19 +180,19 @@ internal sealed partial class OscReceiverPage
                     new VisualState
                     {
                         Name = "PointerOver",
-                        Setters = { new Setter { Property = BackgroundColorProperty, Value = PulseVisuals.Button } }
+                        Setters = { new Setter { Property = BackgroundColorProperty, Value = ColorFor(UiColorRole.Button) } }
                     },
                     new VisualState
                     {
                         Name = "Selected",
-                        Setters = { new Setter { Property = BackgroundColorProperty, Value = PulseVisuals.Selected } }
+                        Setters = { new Setter { Property = BackgroundColorProperty, Value = ColorFor(UiColorRole.Selected) } }
                     }
                 }
             }
         });
     private void FilterModules(ModuleEntry? target = null)
     {
-        if (catalog?.IsVisible != true || updatingModuleList)
+        if (!ReferenceEquals(activeSection, catalog) || updatingModuleList)
             return;
 
         var selected = target ?? moduleList.SelectedItem as ModuleEntry;
@@ -307,7 +309,7 @@ internal sealed partial class OscReceiverPage
                 if (endpoint.Notes is { } notes)
                     details.Children.Add(Caption(notes));
                 var block = Card(details);
-                block.BackgroundColor = PulseVisuals.Recessed;
+                block.BackgroundColor = ColorFor(UiColorRole.Overlay);
                 block.Padding = new Thickness(10);
                 reference.Children.Add(block);
             }
@@ -322,7 +324,7 @@ internal sealed partial class OscReceiverPage
         field.IsReadOnly = true;
         field.FontFamily = "Consolas";
         field.FontSize = 13;
-        field.BackgroundColor = PulseVisuals.Surface;
+        field.BackgroundColor = ColorFor(UiColorRole.Surface);
         SemanticProperties.SetDescription(field, "OSC-адрес");
 
         var copy = MakeButton("⧉");

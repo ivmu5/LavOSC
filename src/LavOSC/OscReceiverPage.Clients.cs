@@ -1,3 +1,5 @@
+using Laveyana.Maui.UI.Controls;
+using Laveyana.Maui.UI.Themes;
 using System.Collections.ObjectModel;
 using System.Net;
 using System.Text.Json;
@@ -52,7 +54,7 @@ internal sealed partial class OscReceiverPage
         };
         var panes = MakeColumns();
         var listPanel = Card(clientsList);
-        listPanel.BackgroundColor = PulseVisuals.Surface;
+        listPanel.BackgroundColor = ColorFor(UiColorRole.Surface);
         listPanel.Padding = new Thickness(10);
         panes.Add(listPanel);
         panes.Add(new ScrollView
@@ -64,7 +66,7 @@ internal sealed partial class OscReceiverPage
 
     private View MakeClientFeedback(OscClientEntry client)
     {
-        var toggle = new Switch { OnColor = Accent };
+        var toggle = Ui.Switch();
         toggle.SetBinding(Switch.IsToggledProperty, nameof(OscClientEntry.FeedbackEnabled), BindingMode.OneWay);
         SemanticProperties.SetDescription(toggle, "Отправлять OSC этому клиенту");
         toggle.Toggled += (_, args) =>
@@ -92,7 +94,7 @@ internal sealed partial class OscReceiverPage
                 clientAccess.SetFeedback(client.Address, value, client.FeedbackEnabled);
                 SyncClients();
                 result.Text = "Порт сохранён.";
-                result.TextColor = PulseVisuals.Success;
+                result.TextColor = ColorFor(UiColorRole.Success);
             }
             result.IsVisible = true;
         };
@@ -120,7 +122,7 @@ internal sealed partial class OscReceiverPage
         showAll.Clicked += (_, _) => openClients();
         var panel = new Grid
         {
-            RowSpacing = 10, Padding = new Thickness(16, 12, 16, 16), BackgroundColor = PulseVisuals.Surface,
+            RowSpacing = 10, Padding = new Thickness(16, 12, 16, 16), BackgroundColor = ColorFor(UiColorRole.Surface),
             RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star) }
         };
         panel.Add(Row(Heading("Клиенты", 18), showAll));
@@ -147,7 +149,7 @@ internal sealed partial class OscReceiverPage
             Direction = FlexDirection.Row, Wrap = FlexWrap.Wrap, AlignItems = FlexAlignItems.Center,
             Children = { blacklist, whitelist }
         };
-        var blockNew = new Switch { OnColor = Accent, IsToggled = current.BlockNew };
+        var blockNew = Ui.Switch(current.BlockNew);
         var explanation = Caption(DescribeClientMode(current.Mode));
         SemanticProperties.SetDescription(blockNew, "Добавлять новые IP в чёрный список");
         blacklist.CheckedChanged += (_, args) =>
@@ -219,11 +221,11 @@ internal sealed partial class OscReceiverPage
             address.SetBinding(Label.TextProperty, nameof(OscClientEntry.Address));
             var state = Caption();
             state.SetBinding(Label.TextProperty, nameof(OscClientEntry.State));
-            state.TextColor = PulseVisuals.DangerText;
+            state.TextColor = ColorFor(UiColorRole.Danger);
             state.Triggers.Add(new DataTrigger(typeof(Label))
             {
                 Binding = new Binding(nameof(OscClientEntry.Allowed)), Value = true,
-                Setters = { new Setter { Property = Label.TextColorProperty, Value = PulseVisuals.Success } }
+                Setters = { new Setter { Property = Label.TextColorProperty, Value = ColorFor(UiColorRole.Success) } }
             });
             var outgoing = Caption();
             outgoing.SetBinding(Label.TextProperty, nameof(OscClientEntry.FeedbackState));
@@ -233,7 +235,8 @@ internal sealed partial class OscReceiverPage
             View access;
             if (compact)
             {
-                var toggle = new Switch { OnColor = Accent, VerticalOptions = LayoutOptions.Center };
+                var toggle = Ui.Switch();
+                toggle.VerticalOptions = LayoutOptions.Center;
                 toggle.SetBinding(Switch.IsToggledProperty, nameof(OscClientEntry.Allowed), BindingMode.OneWay);
                 toggle.SetBinding(ToolTipProperties.TextProperty, nameof(OscClientEntry.Action));
                 SemanticProperties.SetDescription(toggle, "Доступ клиента к OSC");

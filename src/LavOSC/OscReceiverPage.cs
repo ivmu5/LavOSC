@@ -4,11 +4,13 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using Microsoft.Maui;
 using Microsoft.Maui.Controls;
-using Microsoft.Maui.Controls.Shapes;
 using Microsoft.Maui.Dispatching;
 using Microsoft.Maui.Graphics;
 using Microsoft.Maui.Storage;
 using Laveyana.LavOSC.Core;
+using Laveyana.Maui.UI.Controls;
+using Laveyana.Maui.UI.Design;
+using Laveyana.Maui.UI.Themes;
 using Laveyana.LavOSC.Modules.Pedals;
 using Laveyana.LavOSC.Modules.Wheel;
 
@@ -16,16 +18,20 @@ namespace Laveyana.LavOSC;
 
 internal sealed partial class OscReceiverPage : ContentPage
 {
-    private static readonly Color Canvas = PulseVisuals.Background;
-    private static readonly Color Panel = PulseVisuals.Card;
-    private static readonly Color Outline = PulseVisuals.Border;
-    private static readonly Color Text = PulseVisuals.Text;
-    private static readonly Color Muted = PulseVisuals.Muted;
-    private static readonly Color Accent = PulseVisuals.Accent;
-    private static readonly Color Warning = PulseVisuals.Warning;
+    // Custom OSC graphics and state-dependent status colors use the same semantic
+    // palette as the workspace. General controls use dynamic theme resources.
+    private static readonly UiTheme InitialPalette = UiTheme.Create(MauiProgram.InitialTheme);
+    private static Color ColorFor(UiColorRole role) => InitialPalette[role];
+    private static Color Canvas => ColorFor(UiColorRole.Background);
+    private static Color Panel => ColorFor(UiColorRole.Card);
+    private static Color Outline => ColorFor(UiColorRole.Border);
+    private static Color Text => ColorFor(UiColorRole.Text);
+    private static Color Muted => ColorFor(UiColorRole.Muted);
+    private static Color Accent => ColorFor(UiColorRole.Accent);
+    private static Color Warning => ColorFor(UiColorRole.Warning);
 
     private readonly Entry port = MakeEntry(Keyboard.Numeric);
-    private readonly Picker device = new() { TextColor = Text, FontFamily = PulseVisuals.Font, FontSize = 14 };
+    private readonly Picker device = MakeDevicePicker();
     private readonly Entry dllPath = MakeEntry(Keyboard.Plain);
     private readonly Button listen = MakeButton("Начать приём");
     private readonly Button calibrate = MakeButton("Выставить центр");
@@ -41,8 +47,8 @@ internal sealed partial class OscReceiverPage : ContentPage
     private readonly Label angle = MetricValue(32);
     private readonly Label axisValue = MetricValue(20);
     private readonly Label notice = Caption();
-    private readonly Switch invert = new() { OnColor = Accent };
-    private readonly Switch autoSetup = new() { OnColor = Accent };
+    private readonly Switch invert = Ui.Switch();
+    private readonly Switch autoSetup = Ui.Switch();
     private readonly Slider lockDegrees = MakeSlider(25, 110);
     private readonly Slider deadZone = MakeSlider(0, 10);
     private readonly Slider smoothing = MakeSlider(0, 150);
@@ -71,7 +77,7 @@ internal sealed partial class OscReceiverPage : ContentPage
 
     public OscReceiverPage(IReadOnlyList<IOscModule> modules)
     {
-        BackgroundColor = Canvas;
+        SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(UiColorRole.Background));
         router = new(clientAccess.Accept);
         var preferences = Preferences.Default;
         port.Text = preferences.Get("OscPort", 8000).ToString(CultureInfo.InvariantCulture);
@@ -80,8 +86,7 @@ internal sealed partial class OscReceiverPage : ContentPage
             device.Items.Add($"Устройство №{id}");
         device.SelectedIndex = Math.Clamp(preferences.Get("VJoyRequestedId", 0), 0, 16);
         dllPath.Placeholder = "Автопоиск установленной DLL";
-        string oldDllPath = preferences.Get("VJoyDll", "");
-        dllPath.Text = preferences.Get("VJoyDllOverride", File.Exists(oldDllPath) ? oldDllPath : "");
+        dllPath.Text = preferences.Get("VJoyDllOverride", "");
         autoSetup.IsToggled = preferences.Get("VJoyAutoSetup", true);
         InitializeModules(modules, preferences);
 
@@ -118,7 +123,7 @@ internal sealed partial class OscReceiverPage : ContentPage
             ClearPreparedDevice();
         };
 
-        Content = workspace = MakeWorkspace();
+        BuildSectionViews();
 
         ShowAddresses();
         Refresh();
@@ -127,7 +132,6 @@ internal sealed partial class OscReceiverPage : ContentPage
         timer.Tick += async (_, _) =>
         {
             ResetBlockedSources();
-            Refresh();
             await ConnectReadyOutputAsync();
         };
         timer.Start();
@@ -348,28 +352,35 @@ internal sealed partial class OscReceiverPage : ContentPage
         int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out number) &&
         number >= min && number <= max;
 
-    private static Label Caption(string value = "") =>
-        new() { Text = value, TextColor = Muted, FontFamily = PulseVisuals.Font, FontSize = 13, VerticalOptions = LayoutOptions.Center };
+    private static Label Caption(string value = "")
+    {
+        var label = Ui.Text(value, UiTextRole.Secondary, UiColorRole.Muted);
+        label.VerticalOptions = LayoutOptions.Center;
+        return label;
+    }
 
     private static Label Heading(string value, double size) =>
-        new() { Text = value, FontSize = size, FontFamily = PulseVisuals.Font, FontAttributes = FontAttributes.Bold, TextColor = Text };
+        Ui.Text(value, size, bold: true);
 
-    private static Label MetricValue(double size) =>
-        new() { FontFamily = "Consolas", FontSize = size, TextColor = Text, VerticalOptions = LayoutOptions.Center };
+    private static Label MetricValue(double size)
+    {
+        var label = Ui.Text("", size, font: "Consolas");
+        label.VerticalOptions = LayoutOptions.Center;
+        return label;
+    }
 
-    private static Button MakeButton(string text, bool primary = false) =>
-        new()
-        {
-            Text = text, TextColor = primary ? Canvas : Text, BackgroundColor = primary ? Accent : PulseVisuals.Button,
-            FontFamily = PulseVisuals.Font, FontSize = 13, CornerRadius = 9,
-            Padding = new Thickness(12, 8), MinimumHeightRequest = 38
-        };
+    private static Button MakeButton(string text, bool primary = false) => Ui.Button(text, primary);
+    private static Entry MakeEntry(Keyboard keyboard) => Ui.Entry(keyboard: keyboard);
+    private static Slider MakeSlider(double min, double max) => Ui.Slider(min, max, min);
 
-    private static Entry MakeEntry(Keyboard keyboard) =>
-        new() { Keyboard = keyboard, TextColor = Text, MinimumHeightRequest = 36, FontSize = 14, FontFamily = PulseVisuals.Font };
-
-    private static Slider MakeSlider(double min, double max) =>
-        new() { Minimum = min, Maximum = max, MinimumTrackColor = Accent, MaximumTrackColor = Outline };
+    private static Picker MakeDevicePicker()
+    {
+        var picker = new Picker();
+        picker.SetDynamicResource(Picker.TextColorProperty, UiThemeManager.ColorKey(UiColorRole.Text));
+        picker.SetDynamicResource(Picker.FontSizeProperty, UiThemeManager.FontSizeKey(UiTextRole.Body));
+        picker.SetDynamicResource(Picker.FontFamilyProperty, UiThemeManager.FontFamilyKey);
+        return picker;
+    }
 
     private View SliderField(string text, Slider slider, string unit)
     {
@@ -401,13 +412,7 @@ internal sealed partial class OscReceiverPage : ContentPage
         return items;
     }
 
-    private static Border Card(View content) =>
-        new()
-        {
-            BackgroundColor = Panel, Stroke = new SolidColorBrush(Outline.WithAlpha(.40f)), StrokeThickness = 1,
-            StrokeShape = new RoundRectangle { CornerRadius = 14 }, Padding = new Thickness(16),
-            Content = content
-        };
+    private static Border Card(View content) => Ui.Card(content);
 
     private sealed class SteeringGauge : IDrawable
     {
@@ -423,7 +428,7 @@ internal sealed partial class OscReceiverPage : ContentPage
             float middle = area.Center.Y;
             float center = left + width / 2;
             float point = center + (float)Math.Clamp(Position, -1, 1) * width / 2;
-            canvas.FillColor = PulseVisuals.Recessed;
+            canvas.FillColor = ColorFor(UiColorRole.Overlay);
             canvas.FillRoundedRectangle(area.Left, middle - 12, area.Width, 24, 8);
             canvas.FillColor = Outline.WithAlpha(.72f);
             canvas.FillRoundedRectangle(left, middle - 2, width, 4, 2);

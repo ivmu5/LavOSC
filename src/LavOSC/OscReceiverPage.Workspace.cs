@@ -2,6 +2,9 @@ using Laveyana.LavOSC.Core;
 using Microsoft.Maui;
 using Microsoft.Maui.Controls;
 using Microsoft.Maui.Storage;
+using Laveyana.Maui.UI.Controls;
+using Laveyana.Maui.UI.Layout;
+using Laveyana.Maui.UI.Themes;
 
 namespace Laveyana.LavOSC;
 
@@ -9,7 +12,7 @@ internal enum WorkspaceSection { Dashboard, Modules, Clients, Settings }
 
 internal sealed partial class OscReceiverPage
 {
-    private readonly DashboardGrid pinnedCards = new(3);
+    private readonly UiAdaptiveGrid pinnedCards = Ui.Cards(3);
     private readonly Label emptyDashboard = Caption("Закрепи нужные модули в каталоге.");
     private readonly Label oscOverview = Heading("", 16);
     private readonly Label vJoyOverview = Heading("", 16);
@@ -23,7 +26,6 @@ internal sealed partial class OscReceiverPage
     private View wheelBody = null!;
     private View pedalsBody = null!;
     private View wheelSettings = null!;
-    private Grid workspace = null!;
     private View? activeSection;
     private Action<ModuleEntry> openCatalogModule = null!;
     private Action openModules = null!;
@@ -34,29 +36,12 @@ internal sealed partial class OscReceiverPage
             (WorkspaceSection.Dashboard, "Главная"), (WorkspaceSection.Modules, "Модули"),
             (WorkspaceSection.Clients, "Клиенты"), (WorkspaceSection.Settings, "Настройки")
         ]);
-    internal event Action<WorkspaceSection>? SectionChanged;
-    internal WorkspaceSection CurrentSection { get; private set; }
-
-    private Action<WorkspaceSection, ModuleEntry?> showSection = null!;
-    private Grid fallbackNavigation = null!;
+    private WorkspaceSection CurrentSection { get; set; }
     private Grid dashboardContent = null!;
     private ContentView dashboardClientSlot = null!;
     private View[] workspacePages = [];
 
-    internal void Navigate(WorkspaceSection section) => showSection(section, null);
-
-    internal void UseNativeCaption() => fallbackNavigation.IsVisible = false;
-
-    internal void SetCaptionInset(double height)
-    {
-        var contentMargin = new Thickness(16, height + 10, 16, 12);
-        dashboardContent.Margin = contentMargin;
-        dashboardClientSlot.Margin = new Thickness(0, height, 0, 0);
-        foreach (View page in workspacePages.Skip(1))
-            page.Margin = contentMargin;
-    }
-
-    private Grid MakeWorkspace()
+    private void BuildSectionViews()
     {
         wheelBody = new VerticalStackLayout
         {
@@ -87,47 +72,21 @@ internal sealed partial class OscReceiverPage
         clientsView = MakeClientsView();
         var settings = MakeSettings();
         workspacePages = [dashboard, catalog, clientsView, settings];
-        var pages = new Grid();
-        foreach (View page in workspacePages)
-            pages.Add(page);
+        dashboardContent.Margin = new Thickness(16, 10, 16, 12);
+        foreach (View page in workspacePages.Skip(1))
+            page.Margin = new Thickness(16, 10, 16, 12);
 
-        var navItems = new HorizontalStackLayout
-        {
-            Padding = new Thickness(14, 6), Spacing = 8, BackgroundColor = PulseVisuals.Surface,
-            Children = { Heading("LavOSC", 16) }
-        };
-        var buttons = new Dictionary<WorkspaceSection, Button>();
-        foreach (var (section, title) in WorkspaceTabs)
-        {
-            var button = MakeButton(title);
-            button.MinimumHeightRequest = 32;
-            button.Clicked += (_, _) => Navigate(section);
-            buttons.Add(section, button);
-            navItems.Children.Add(button);
-        }
-        fallbackNavigation = new Grid { Children = { navItems } };
-
-        showSection = Show;
-        openCatalogModule = entry => Show(WorkspaceSection.Modules, entry);
+        openCatalogModule = entry => Navigate(WorkspaceSection.Modules, entry);
         openModules = () => Navigate(WorkspaceSection.Modules);
         openClients = () => Navigate(WorkspaceSection.Clients);
-        openClient = client =>
-        {
-            Navigate(WorkspaceSection.Clients);
-            clientsList.SelectedItem = client;
-            clientsList.ScrollTo(client, position: ScrollToPosition.MakeVisible, animate: false);
-        };
+        openClient = client => Navigate(WorkspaceSection.Clients, client: client);
+    }
 
-        void Show(WorkspaceSection section, ModuleEntry? selectedModule)
+    private void ActivateSection(WorkspaceSection section, ModuleEntry? selectedModule, OscClientEntry? selectedClient)
+    {
+        View page = workspacePages[(int)section];
+        if (!ReferenceEquals(activeSection, page))
         {
-            View page = workspacePages[(int)section];
-            if (activeSection == page)
-            {
-                if (selectedModule is not null)
-                    FilterModules(selectedModule);
-                return;
-            }
-
             ClearPinnedBodies();
             if (detailsSlot is not null)
                 detailsSlot.Content = null;
@@ -136,31 +95,23 @@ internal sealed partial class OscReceiverPage
             oscReferenceScroll.Content = null;
             activeSection = page;
             CurrentSection = section;
-            for (int index = 0; index < workspacePages.Length; index++)
-                workspacePages[index].IsVisible = index == (int)section;
-            foreach (var (id, button) in buttons)
-            {
-                button.BackgroundColor = id == section ? PulseVisuals.Selected : Colors.Transparent;
-                button.TextColor = id == section ? Accent : Text;
-            }
-            if (section == WorkspaceSection.Modules)
-                FilterModules(selectedModule);
-            else if (section == WorkspaceSection.Dashboard)
+
+            if (section == WorkspaceSection.Dashboard)
                 ShowPinnedModules();
+            else if (section == WorkspaceSection.Modules)
+                FilterModules(selectedModule);
             else if (section == WorkspaceSection.Clients)
                 RefreshClientTraffic();
-            SectionChanged?.Invoke(section);
         }
+        else if (section == WorkspaceSection.Modules && selectedModule is not null)
+            FilterModules(selectedModule);
 
-        var layout = new Grid
+        if (section == WorkspaceSection.Clients && selectedClient is not null)
         {
-            RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star) }
-        };
-        layout.Add(fallbackNavigation);
-        layout.Add(pages, 0, 1);
-        SetCaptionInset(0);
-        Navigate(WorkspaceSection.Dashboard);
-        return layout;
+            clientsList.SelectedItem = selectedClient;
+            if (clientsList.Handler is not null)
+                clientsList.ScrollTo(selectedClient, position: ScrollToPosition.MakeVisible, animate: false);
+        }
     }
 
     private Grid MakeDashboard()
@@ -168,7 +119,7 @@ internal sealed partial class OscReceiverPage
         var diagnosticsToggle = MakeButton("IP и диагностика");
         var reload = MakeButton("Обновить IP");
         reload.Clicked += (_, _) => ShowAddresses();
-        var summaries = new DashboardGrid(2);
+        var summaries = Ui.Cards(2);
         summaries.SetCards([
             Card(new VerticalStackLayout
             {
@@ -197,7 +148,7 @@ internal sealed partial class OscReceiverPage
         var content = new ScrollView { Content = mainBody };
         var clientsPanel = MakeDashboardClients();
         dashboardClientSlot = new ContentView { Content = clientsPanel };
-        var sidebar = new Grid { BackgroundColor = PulseVisuals.Surface, Children = { dashboardClientSlot } };
+        var sidebar = new Grid { BackgroundColor = ColorFor(UiColorRole.Surface), Children = { dashboardClientSlot } };
         var right = new ColumnDefinition(280);
         var dashboard = new Grid
         {
@@ -271,7 +222,7 @@ internal sealed partial class OscReceiverPage
         bool listening = input?.Listening == true;
         bool receiverError = error is not null || input?.Error is not null;
         oscOverview.Text = listening ? $"UDP {input!.Port}" : receiverError ? "Ошибка приёма" : "Остановлен";
-        oscIndicator.Color = listening ? PulseVisuals.Success : receiverError ? Warning : Muted;
+        oscIndicator.Color = listening ? ColorFor(UiColorRole.Success) : receiverError ? Warning : Muted;
         vJoyOverview.Text = vJoyError is not null ? "Нужна настройка" : (wheelActive, pedalsActive) switch
         {
             (true, true) => "Руль и педали",
@@ -279,8 +230,8 @@ internal sealed partial class OscReceiverPage
             (false, true) => "Педали подключены",
             _ => working ? "Подключение…" : vJoyScan?.DriverEnabled == true ? "Готов" : "Ожидание"
         };
-        vJoyIndicator.Color = vJoyError is not null ? Warning : wheelActive || pedalsActive ? PulseVisuals.Success : Muted;
-        listen.BackgroundColor = listening ? PulseVisuals.Button : Accent;
+        vJoyIndicator.Color = vJoyError is not null ? Warning : wheelActive || pedalsActive ? ColorFor(UiColorRole.Success) : Muted;
+        listen.BackgroundColor = listening ? ColorFor(UiColorRole.Button) : Accent;
         listen.TextColor = listening ? Text : Canvas;
     }
 
@@ -306,27 +257,15 @@ internal sealed partial class OscReceiverPage
         return metric;
     }
 
-    private ScrollView MakeSettings()
+    private View MakeSettings()
     {
         settingsListen.Clicked += (_, _) => ToggleListening();
-        var cards = new DashboardGrid(2);
-        cards.SetCards([
-            Card(new VerticalStackLayout
-            {
-                Spacing = 12,
-                Children = { Heading("Приём OSC", 19), Field("UDP-порт", port), settingsListen, settingsNetworkStatus }
-            }),
-            Card(new VerticalStackLayout
-            {
-                Spacing = 12,
-                Children =
-                {
-                    Heading("vJoy", 19), Row(Caption("Автоматически подготавливать vJoy"), autoSetup),
-                    Field("Устройство vJoy", device), Field("Путь к vJoyInterface.dll", dllPath), prepare
-                }
-            })
-        ]);
-        return new ScrollView { Content = cards };
+        return Ui.Settings()
+            .Section("Приём OSC", () => Ui.Stack(12,
+                Field("UDP-порт", port), settingsListen, settingsNetworkStatus))
+            .Section("vJoy", () => Ui.Stack(12,
+                Ui.SettingRow("Автоматически подготавливать vJoy", autoSetup),
+                Field("Устройство vJoy", device), Field("Путь к vJoyInterface.dll", dllPath), prepare));
     }
 
     private void ShowPinnedModules()
@@ -368,7 +307,7 @@ internal sealed partial class OscReceiverPage
         state.SetBinding(Button.TextProperty, nameof(ModuleEntry.State));
         state.SetBinding(IsEnabledProperty, nameof(ModuleEntry.Available));
         state.TextColor = Muted;
-        state.BackgroundColor = PulseVisuals.Recessed;
+        state.BackgroundColor = ColorFor(UiColorRole.Overlay);
         state.MinimumHeightRequest = 28;
         state.Padding = new Thickness(8, 3);
         state.Triggers.Add(new DataTrigger(typeof(Button))
@@ -376,8 +315,8 @@ internal sealed partial class OscReceiverPage
             Binding = new Binding(nameof(ModuleEntry.IsEnabled)), Value = true,
             Setters =
             {
-                new Setter { Property = Button.TextColorProperty, Value = PulseVisuals.Success },
-                new Setter { Property = BackgroundColorProperty, Value = PulseVisuals.Selected }
+                new Setter { Property = Button.TextColorProperty, Value = ColorFor(UiColorRole.Success) },
+                new Setter { Property = BackgroundColorProperty, Value = ColorFor(UiColorRole.Selected) }
             }
         });
         state.Triggers.Add(new DataTrigger(typeof(Button))
@@ -394,7 +333,7 @@ internal sealed partial class OscReceiverPage
         unpin.MinimumHeightRequest = 30;
         unpin.MinimumWidthRequest = 30;
         unpin.Padding = 0;
-        unpin.BackgroundColor = PulseVisuals.Danger;
+        unpin.BackgroundColor = ColorFor(UiColorRole.Danger);
         ToolTipProperties.SetText(unpin, "Убрать с главной");
         SemanticProperties.SetDescription(unpin, $"Убрать «{entry.Title}» с главной");
         unpin.Clicked += (_, _) =>
