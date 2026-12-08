@@ -7,7 +7,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Laveyana.Maui.UI" Version="1.26.12.7" />
+    <PackageReference Include="Laveyana.Maui.UI" Version="1.26.12.8" />
     <ProjectReference Include="../../src/LavOSC.Core/LavOSC.Core.csproj" />
     <Compile Include="../../src/LavOSC/ModuleEntry.cs" Link="ModuleEntry.cs" />
     <Compile Include="../../src/LavOSC/OscClientEntry.cs" Link="OscClientEntry.cs" />

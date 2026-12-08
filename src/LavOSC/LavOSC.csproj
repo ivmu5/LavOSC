@@ -25,8 +25,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.120" />
-    <PackageReference Include="Laveyana.Maui.UI" Version="1.26.12.7" />
-    <PackageReference Include="Laveyana.Maui.UI.Windows" Version="1.26.12.7" />
+    <PackageReference Include="Laveyana.Maui.UI" Version="1.26.12.8" />
+    <PackageReference Include="Laveyana.Maui.UI.Windows" Version="1.26.12.8" />
     <ProjectReference Include="../LavOSC.Core/LavOSC.Core.csproj" />
     <ProjectReference Include="../LavOSC.Modules.Wheel/LavOSC.Modules.Wheel.csproj" />
     <ProjectReference Include="../LavOSC.Modules.Pedals/LavOSC.Modules.Pedals.csproj" />
