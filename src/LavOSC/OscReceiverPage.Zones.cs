@@ -194,14 +194,14 @@ internal sealed partial class OscReceiverPage
         try { session?.Close(); }
         finally
         {
-        if (railOverlayBody is { } body && railOverlayOwner is { } owner)
-        {
-            var content = body.Content;
-            body.Content = null;
-            if (owner.Content is null) owner.Content = content;
-        }
-        railOverlayBody = railOverlayOwner = null;
-        if (!closed) UpdateCompactButtons();
+            if (railOverlayBody is { } body && railOverlayOwner is { } owner)
+            {
+                var content = body.Content;
+                body.Content = null;
+                if (owner.Content is null) owner.Content = content;
+            }
+            railOverlayBody = railOverlayOwner = null;
+            if (!closed) UpdateCompactButtons();
         }
     }
 

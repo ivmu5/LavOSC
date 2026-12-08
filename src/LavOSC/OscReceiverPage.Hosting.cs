@@ -20,7 +20,6 @@ namespace Laveyana.LavOSC;
 
 internal sealed partial class OscReceiverPage
 {
-    private sealed record PageRoute(WorkspaceSection Section, string? Item = null);
     private static readonly UiPageKey<PageRoute> PageKey = new("lavosc.section");
     private UiWorkspaceWindow? uiWorkspace;
     private UiNavigationService? navigation;
@@ -44,8 +43,10 @@ internal sealed partial class OscReceiverPage
             .View(UiWorkspaceSlots.Actions, _ => rightRail)
             .FiveZoneFallback("lavosc", new UiFiveZoneWorkspaceOptions
             {
-                ContentWidth = 720, MinimumRailWidth = 200, MaximumRailWidth = 280,
-                AuxiliaryWidth = 88, Gap = 8, OverlayAuxiliaryWhenCompact = true
+                ContentWidth = OscWorkspaceDimensions.Center, MinimumRailWidth = OscWorkspaceDimensions.MinimumRail,
+                MaximumRailWidth = OscWorkspaceDimensions.MaximumRail,
+                AuxiliaryWidth = OscWorkspaceDimensions.Auxiliary, Gap = OscWorkspaceDimensions.Gap,
+                OverlayAuxiliaryWhenCompact = true
             })
             .Build();
         var workspace = new UiWorkspaceFactory(definition)

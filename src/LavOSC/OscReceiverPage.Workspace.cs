@@ -9,8 +9,6 @@ using Laveyana.Maui.UI.Themes;
 
 namespace Laveyana.LavOSC;
 
-internal enum WorkspaceSection { Dashboard, Modules, Clients, Settings, ModuleDetails, ClientDetails }
-
 internal sealed partial class OscReceiverPage
 {
     private readonly UiAdaptiveGrid pinnedCards = Ui.Cards(3);
