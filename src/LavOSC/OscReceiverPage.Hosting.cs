@@ -25,6 +25,7 @@ internal sealed partial class OscReceiverPage
     private UiNavigationService? navigation;
     private UiNotificationHost? notifications;
     private UiWindowsChrome? chrome;
+    private UiChromeOptions? chromeOptions;
     private UiWindowsInputAdapter? nativeInput;
     private UiPageLifecyclePresenter? pageLifecycle;
     private bool shutdownStarted;
@@ -133,11 +134,15 @@ internal sealed partial class OscReceiverPage
         {
             try
             {
-                var options = new UiChromeOptions
+                var options = chromeOptions = new UiChromeOptions
                 {
                     Title = "LavOSC",
                     LogoUri = new Uri("ms-appx:///lavosc.png"),
-                    LogoWidth = 38, LogoHeight = 38, CaptionOpacity = 255, InputRouter = input
+                    LogoWidth = 38, LogoHeight = 38, CaptionOpacity = 255, InputRouter = input,
+                    Background = theme.Current[UiColorRole.Background],
+                    Surface = theme.Current[UiColorRole.Card], Text = theme.Current[UiColorRole.Text],
+                    Accent = theme.Current[UiColorRole.Accent], Border = theme.Current[UiColorRole.Border],
+                    ToolbarOpacity = theme.Current.IsAmoled ? (byte)0 : StandardToolbarOpacity
                 };
                 chrome = UiWindowsChrome.Attach(window, options);
                 if (chrome is not null)
