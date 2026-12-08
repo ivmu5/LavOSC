@@ -17,7 +17,7 @@ internal sealed partial class OscReceiverPage
     private readonly Label vJoyOverview = Heading("", 16);
     private readonly BoxView oscIndicator = StatusIndicator();
     private readonly BoxView vJoyIndicator = StatusIndicator();
-    private readonly Button settingsListen = MakeButton("Начать приём");
+    private readonly Button settingsListen = MakeButton("Начать приём", glyph: ActionGlyph.Play);
     private readonly Label settingsNetworkStatus = Caption();
     private ContentView? wheelSlot;
     private ContentView? pedalsSlot;
@@ -127,9 +127,9 @@ internal sealed partial class OscReceiverPage
 
     private Grid MakeDashboard()
     {
-        var reload = MakeButton("Обновить IP");
+        var reload = MakeButton("Обновить IP", glyph: ActionGlyph.Refresh);
         reload.Clicked += (_, _) => ShowAddresses();
-        var diagnostics = MakeButton("Диагностика");
+        var diagnostics = MakeButton("Диагностика", glyph: ActionGlyph.Info);
         var summaries = dashboardDiagnostics = Ui.Cards(1);
         summaries.SetCards([
             Card(new VerticalStackLayout
@@ -160,7 +160,7 @@ internal sealed partial class OscReceiverPage
         var links = Ui.Cards(3, 160);
         links.SetCards(WorkspaceTabs.Where(tab => tab.Section != WorkspaceSection.Dashboard)
             .Select(tab => (View)PageLink(tab.Title, () => Navigate(tab.Section))).ToArray());
-        var add = MakeButton("+");
+        var add = MakeButton("", glyph: ActionGlyph.Add);
         add.Clicked += (_, _) => openModules();
         ToolTipProperties.SetText(add, "Добавить модуль");
         var heading = Row(Heading("Закреплённые модули", 20), add);
@@ -171,8 +171,9 @@ internal sealed partial class OscReceiverPage
 
     private Button PageLink(string title, Action action)
     {
-        var button = MakeButton(title);
-        button.MinimumHeightRequest = 46;
+        var button = MakeButton(title, glyph: NavigationGlyph(title));
+        button.ContentLayout = new(Button.ButtonContentLayout.ImagePosition.Top, 6);
+        button.MinimumHeightRequest = 66;
         button.Clicked += (_, _) => action();
         return button;
     }
@@ -217,28 +218,93 @@ internal sealed partial class OscReceiverPage
         return metric;
     }
 
+    private enum SettingsCategory { Receiver, Output, Clients, Appearance }
+
     private View MakeSettings()
     {
         settingsListen.Clicked += (_, _) => ToggleListening();
-        return settingsPanel = Ui.Settings()
+        var panel = settingsPanel = Ui.Settings()
             .UseNavigation(new UiSettingsNavigationOptions
             {
                 Mode = UiSettingsNavigationMode.Adaptive,
-                MinimumPaneWidth = 640,
-                PaneWidth = 180,
-                MaximumExpandedSections = 3,
-                RetainedSectionCount = 3,
+                MinimumPaneWidth = 500,
+                PaneWidth = 166,
+                MaximumExpandedSections = 1,
+                RetainedSectionCount = 4,
                 OpenFirstSection = true,
                 CollapseText = "Свернуть раздел",
                 ExpandedText = "Развёрнут",
-                CollapsedText = "Свёрнут"
-            })
-            .Section("Приём OSC", () => Ui.Stack(12,
-                Field("UDP-порт", port), settingsListen, settingsNetworkStatus))
-            .Section("vJoy", () => Ui.Stack(12,
-                Ui.SettingRow("Автоматически подготавливать vJoy", autoSetup),
-                Field("Устройство vJoy", device), Field("Путь к vJoyInterface.dll", dllPath), prepare))
-            .Section("Оформление", MakeAppearanceSettings);
+                CollapsedText = "Свёрнут",
+                CreateButton = name => MakeButton(name, glyph: NavigationGlyph(name))
+            });
+        panel.NavigationItem(SettingsGroup("Подключение"));
+        panel.Section(SettingsCategory.Receiver, "Приём OSC", MakeReceiverSettings, preferRetention: true);
+        panel.Section(SettingsCategory.Output, "vJoy", MakeOutputSettings, preferRetention: true);
+        panel.Section(SettingsCategory.Clients, "Доступ клиентов", MakeClientSettingsLink);
+        panel.NavigationItem(SettingsGroup("Интерфейс"));
+        panel.Section(SettingsCategory.Appearance, "Оформление", MakeAppearanceSection);
+        panel.SectionOpenFailed += (_, _) =>
+            notifications?.ShowNotification("Настройки", "Не удалось открыть раздел настроек.");
+        var version = Caption($"LavOSC {typeof(OscReceiverPage).Assembly.GetName().Version}");
+        version.HorizontalTextAlignment = TextAlignment.Center;
+        version.Margin = new Thickness(0, 10, 0, 0);
+        panel.NavigationItem(version);
+        return panel;
+    }
+
+    private static Label SettingsGroup(string text)
+    {
+        var label = Ui.Text(text, 12, UiColorRole.Muted, bold: true);
+        label.Margin = new Thickness(4, 10, 4, 2);
+        return label;
+    }
+
+    private View MakeReceiverSettings() => Ui.Stack(10,
+        Ui.Section("Сетевое подключение",
+            Caption("Укажи UDP-порт, на который отправляют команды TouchOSC и другие клиенты."),
+            Field("UDP-порт (1–65535)", port),
+            Caption("Чтобы изменить порт, сначала останови приём. Значение сохраняется при успешном запуске.")),
+        Ui.Section("Управление приёмником", settingsNetworkStatus, settingsListen));
+
+    private View MakeOutputSettings() => Ui.Stack(10,
+        Ui.Section("Подготовка виртуального устройства",
+            Ui.SettingRow("Подготавливать vJoy автоматически", autoSetup),
+            Caption("При включении модуля LavOSC подготовит необходимое виртуальное устройство, если включена автоматическая настройка."),
+            Field("Устройство vJoy", device),
+            Caption("«Автоматически» позволяет выбрать подходящее устройство. Чтобы изменить устройство, отключи активный вывод."),
+            prepare),
+        Ui.Section("Дополнительные параметры",
+            Field("Путь к vJoyInterface.dll", dllPath),
+            Caption("Оставь поле пустым для автоматического поиска установленной библиотеки vJoy.")));
+
+    private View MakeClientSettingsLink()
+    {
+        var open = MakeButton("Открыть правила доступа", glyph: ActionGlyph.Clients);
+        open.Clicked += (_, _) => Navigate(WorkspaceSection.Clients);
+        return Ui.Section("Доступ к OSC",
+            Caption("Белый и чёрный списки, правила для новых IP-адресов и настройки отправки OSC находятся на странице клиентов."),
+            open);
+    }
+
+    private View MakeAppearanceSection()
+    {
+        var editor = MakeAppearanceSettings();
+        var preview = new Grid
+        {
+            Padding = new Thickness(12), ColumnSpacing = 8, RowSpacing = 8,
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star) },
+            RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Auto) }
+        };
+        preview.SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(UiColorRole.Background));
+        var title = Heading("LavOSC", 16);
+        preview.Add(title);
+        Grid.SetColumnSpan(title, 2);
+        var sample = Ui.Card(Ui.Stack(4, Caption("Модуль"), Ui.Text("Активен", 14, UiColorRole.Success)));
+        var action = Ui.Card(Ui.Stack(4, Caption("Действие"), Ui.Text("Акцент", 14, UiColorRole.Accent)));
+        preview.Add(sample, 0, 1);
+        preview.Add(action, 1, 1);
+        return Ui.Stack(10, Ui.Section("Предпросмотр", preview,
+            Caption("Цвета обновляются вместе с оформлением приложения.")), Card(editor));
     }
 
     private void ShowPinnedModules()
@@ -299,7 +365,7 @@ internal sealed partial class OscReceiverPage
         });
         state.Clicked += (_, _) => ToggleModule(entry);
         ToolTipProperties.SetText(state, "Включить или отключить модуль");
-        var unpin = MakeButton("−");
+        var unpin = MakeButton("", glyph: ActionGlyph.Unpin);
         unpin.FontSize = 18;
         unpin.WidthRequest = 30;
         unpin.HeightRequest = 30;

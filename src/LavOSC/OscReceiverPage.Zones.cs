@@ -22,6 +22,7 @@ internal sealed partial class OscReceiverPage
     private NativeGrid? pageTitleOverlay;
     private NativeText? nativePageTitle;
     private bool railLayoutQueued;
+    private bool settingsRailAttached;
     private ScrollView? clientRulesScroll, clientOptionsScroll;
 
     private View MakeFallbackHeader()
@@ -47,20 +48,20 @@ internal sealed partial class OscReceiverPage
         };
         if (section != WorkspaceSection.Dashboard)
         {
-            var back = MakeButton("← Назад");
+            var back = MakeButton("Назад", glyph: ActionGlyph.Back);
             back.Clicked += (_, _) => NavigateBack();
             bar.Add(back);
         }
         Button? left = null, right = null;
         if (leftTitle is not null)
         {
-            left = MakeButton(leftTitle);
+            left = MakeButton(leftTitle, glyph: NavigationGlyph(leftTitle));
             left.Clicked += (_, _) => ShowRailOverlay(leftRail, leftTitle);
             bar.Add(left, 1);
         }
         if (rightTitle is not null)
         {
-            right = MakeButton(rightTitle);
+            right = MakeButton(rightTitle, glyph: NavigationGlyph(rightTitle));
             right.Clicked += (_, _) => ShowRailOverlay(rightRail, rightTitle);
             bar.Add(right, 2);
         }
@@ -87,6 +88,7 @@ internal sealed partial class OscReceiverPage
 
     private void UpdateRails()
     {
+        DetachSettingsRail();
         leftRail.Content = null;
         rightRail.Content = null;
         if (moduleInfoPanel is ScrollView info) info.Content = null;
@@ -124,7 +126,25 @@ internal sealed partial class OscReceiverPage
                 rightRail.Content = clientOptionsScroll ??= new ScrollView { Content = clientOptions };
                 break;
         }
+        UpdateSettingsRail();
         UpdateCompactButtons();
+    }
+
+    private void DetachSettingsRail()
+    {
+        if (!settingsRailAttached) return;
+        settingsPanel.SetNavigationRail(null);
+        settingsRailAttached = false;
+    }
+
+    private void UpdateSettingsRail()
+    {
+        bool external = CurrentSection == WorkspaceSection.Settings &&
+            uiWorkspace?.IsSectionVisible(UiWorkspaceSlots.Navigation) == true;
+        if (!external) { DetachSettingsRail(); return; }
+        if (settingsRailAttached) return;
+        settingsPanel.SetNavigationRail(leftRail);
+        settingsRailAttached = true;
     }
 
     private void OnWorkspaceLayoutChanged(object? sender, UiWorkspaceLayoutPlan plan)
@@ -140,6 +160,7 @@ internal sealed partial class OscReceiverPage
             if (railOverlayOwner is { } owner &&
                 uiWorkspace?.IsSectionVisible(ReferenceEquals(owner, leftRail) ? UiWorkspaceSlots.Navigation : UiWorkspaceSlots.Actions) == true)
                 CloseRailOverlay();
+            UpdateSettingsRail();
             UpdateCompactButtons();
         })) railLayoutQueued = false;
     }
@@ -160,7 +181,7 @@ internal sealed partial class OscReceiverPage
         if (owner.Content is not View content) return;
         owner.Content = null;
         var body = new ContentView { Content = content };
-        var close = MakeButton("Закрыть");
+        var close = MakeButton("Закрыть", glyph: ActionGlyph.Close);
         close.Clicked += (_, _) => CloseRailOverlay();
         var panel = new Grid
         {

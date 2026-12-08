@@ -290,9 +290,7 @@ internal sealed partial class OscReceiverPage
         field.SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(UiColorRole.Surface));
         SemanticProperties.SetDescription(field, "OSC-адрес");
 
-        var copy = MakeButton("⧉");
-        copy.FontFamily = "Segoe UI Symbol";
-        copy.FontSize = 16;
+        var copy = MakeButton("", glyph: ActionGlyph.Copy);
         copy.WidthRequest = 36;
         copy.Padding = 0;
         ToolTipProperties.SetText(copy, "Копировать адрес");
@@ -302,12 +300,12 @@ internal sealed partial class OscReceiverPage
             try
             {
                 await Clipboard.Default.SetTextAsync(address);
-                copy.Text = "✓";
+                SetButtonGlyph(copy, ActionGlyph.Check);
                 ToolTipProperties.SetText(copy, "Скопировано");
             }
             catch (Exception exception) when (exception is ExternalException or InvalidOperationException)
             {
-                copy.Text = "!";
+                SetButtonGlyph(copy, ActionGlyph.Warning);
                 ToolTipProperties.SetText(copy, "Ошибка копирования");
             }
         };
