@@ -94,7 +94,11 @@ public sealed class OscDiagnosticJournal : IAsyncDisposable
             {
                 schema = 1, time = DateTimeOffset.UtcNow, eventName = name,
                 exception = Limit(failure?.GetType().FullName ?? "Unknown"),
-                hresult = failure?.HResult, frames
+                hresult = failure?.HResult, frames,
+                appVersion = typeof(OscDiagnosticJournal).Assembly.GetName().Version?.ToString(),
+                libraryVersion = typeof(UiDiagnosticBuffer).Assembly.GetName().Version?.ToString(),
+                runtime = Environment.Version.ToString(),
+                inner = ReadInnerFailures(failure)
             }));
             if (Monitor.TryEnter(storage, TimeSpan.FromMilliseconds(100)))
             {
@@ -103,6 +107,21 @@ public sealed class OscDiagnosticJournal : IAsyncDisposable
             }
         }
         catch (Exception ex) { storageFailed = true; Debug.WriteLine(ex.GetType().Name); }
+    }
+
+    private static object[] ReadInnerFailures(Exception? failure)
+    {
+        var result = new List<object>(4);
+        for (var inner = failure?.InnerException; inner is not null && result.Count < 4; inner = inner.InnerException)
+        {
+            result.Add(new { type = Limit(inner.GetType().FullName ?? "Unknown"), hresult = inner.HResult,
+                frames = new StackTrace(inner, false).GetFrames().Take(12).Select(frame =>
+                {
+                    var method = frame.GetMethod();
+                    return Limit((method?.DeclaringType?.FullName ?? "") + "." + (method?.Name ?? ""));
+                }).ToArray() });
+        }
+        return result.ToArray();
     }
 
     private static string Limit(string text) => text.Length <= 256 ? text : text[..256];
@@ -241,7 +260,11 @@ public sealed class OscDiagnosticJournal : IAsyncDisposable
             try
             {
                 using var archive = new ZipArchive(new FileStream(destination, FileMode.CreateNew), ZipArchiveMode.Create);
-                foreach (string file in ReportFiles().Where(path => path != SnapshotPath).OrderByDescending(path => path, StringComparer.Ordinal).Take(2 * RetainedSessions))
+                var previous = ReportFiles().Where(path => !Path.GetFileName(path).StartsWith(session + ".", StringComparison.Ordinal))
+                    .GroupBy(path => Path.GetFileName(path).Split('.')[0])
+                    .OrderByDescending(group => group.Key, StringComparer.Ordinal).Take(RetainedSessions - 1);
+                var currentCrash = File.Exists(CrashPath) ? new[] { CrashPath } : Array.Empty<string>();
+                foreach (string file in previous.SelectMany(group => group).Concat(currentCrash))
                     archive.CreateEntryFromFile(file, "sessions/" + Path.GetFileName(file), CompressionLevel.Optimal);
                 using (var current = archive.CreateEntry("sessions/" + session + ".events.json").Open())
                     buffer.ExportAsync(current).GetAwaiter().GetResult();

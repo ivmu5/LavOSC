@@ -126,9 +126,27 @@ internal sealed partial class OscReceiverPage : ContentPage
         timer.Interval = TimeSpan.FromMilliseconds(50);
         timer.Tick += async (_, _) =>
         {
-            SampleDiagnostics();
-            ResetBlockedSources();
-            await ConnectReadyOutputAsync();
+            if (closed) return;
+            try { SampleDiagnostics(); }
+            catch (Exception failure)
+            {
+                // A failed measurement must never prevent OSC/vJoy processing.
+                reports.Failure("reports", "sampling.failed", failure);
+            }
+            try
+            {
+                ResetBlockedSources();
+                await ConnectReadyOutputAsync();
+            }
+            catch (Exception failure)
+            {
+                // An incomplete output transition is not safe to continue.
+                reports.Failure("system", "output.transition-failed", failure);
+                StopListening();
+                error = "Не удалось обновить состояние выходов. Приём OSC остановлен.";
+                notifications?.ShowNotification("Ошибка OSC/vJoy", error);
+                Refresh();
+            }
         };
         timer.Start();
         StartClientMonitoring();

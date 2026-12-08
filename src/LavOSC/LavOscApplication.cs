@@ -32,15 +32,15 @@ public sealed class LavOscApplication : Application
     {
         try
         {
-        var page = new OscReceiverPage(modules, reports);
-        var window = new Window(page)
-        {
-            Title = "LavOSC", Width = 1280, Height = 790,
-            MinimumWidth = 720, MinimumHeight = 520
-        };
-        var applicationScope = scopes.CreateApplication();
-        page.AttachWorkspace(window, applicationScope);
-        return window;
+            var page = new OscReceiverPage(modules, reports);
+            var window = new Window(page)
+            {
+                Title = "LavOSC", Width = 1280, Height = 790,
+                MinimumWidth = 720, MinimumHeight = 520
+            };
+            var applicationScope = scopes.CreateApplication();
+            page.AttachWorkspace(window, applicationScope);
+            return window;
         }
         catch (Exception failure)
         {
