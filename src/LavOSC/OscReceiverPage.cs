@@ -147,17 +147,19 @@ internal sealed partial class OscReceiverPage : ContentPage
         closed = true;
         timer.Stop();
         clientTimer.Stop();
-        feedbackDelivery?.Dispose();
-        vJoyJobs?.RequestStop();
-        StopListening();
-        CloseExtensionModules();
-        moduleList.ItemsSource = null;
-        filteredModules?.Dispose();
+        CleanupStep(() => vJoyJobs?.RequestStop());
+        CleanupStep(() => feedbackDelivery?.Dispose());
+        CleanupStep(StopListening);
+        CleanupStep(CloseExtensionModules);
+        CleanupStep(() => moduleList.ItemsSource = null);
+        CleanupStep(() => clientsList.ItemsSource = null);
+        CleanupStep(() => filteredModules?.Dispose());
         filteredModules = null;
     }
 
     private void ToggleListening()
     {
+        if (closed) return;
         error = null;
         if (receiver?.Snapshot().Listening == true)
         {
@@ -180,10 +182,11 @@ internal sealed partial class OscReceiverPage : ContentPage
                 AdvertiseHost(receiver.Snapshot().Port);
                 Preferences.Default.Set("OscPort", value);
             }
-            catch (SocketException exception)
+            catch (Exception exception)
             {
                 StopListening();
-                error = $"Не удалось открыть UDP-порт {value}. {exception.Message}";
+                error = $"Не удалось запустить приём OSC на порту {value}. {exception.Message}";
+                notifications?.ShowNotification("Ошибка приёма OSC", error);
             }
         }
 
@@ -210,16 +213,18 @@ internal sealed partial class OscReceiverPage : ContentPage
 
     private void StopListening()
     {
-        receiver?.Dispose();
+        var previous = receiver;
         receiver = null;
-        SyncClients();
-        AdvertiseHost(null);
-        DetachWheel();
-        DetachPedals();
+        CleanupStep(() => previous?.Dispose());
+        CleanupStep(() => AdvertiseHost(null));
+        CleanupStep(DetachWheel);
+        CleanupStep(DetachPedals);
+        CleanupStep(SyncClients);
     }
 
     private void DetachWheel()
     {
+        CancelArmedPreparation(VJoyAxes.X);
         wheelRegistration?.Dispose();
         wheelRegistration = null;
         session?.Dispose();

@@ -21,7 +21,8 @@ internal sealed partial class OscReceiverPage
 
     private async Task UpdateAdvertisementAsync(Task previous, int version, int? port)
     {
-        await previous;
+        try { await previous; }
+        catch (Exception failure) { System.Diagnostics.Debug.WriteLine(failure); }
         if (version != advertisementVersion)
             return;
 

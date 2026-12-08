@@ -28,6 +28,7 @@ internal sealed partial class OscReceiverPage
     private UiWindowsInputAdapter? nativeInput;
     private UiPageLifecyclePresenter? pageLifecycle;
     private long navigationRequest;
+    private bool shutdownStarted;
     private long presentedRevision = -1;
     private readonly Dictionary<WorkspaceSection, Button> headerButtons = [];
 
@@ -164,18 +165,20 @@ internal sealed partial class OscReceiverPage
         window.Activated += (_, _) => animations.SetReducedMotion(!UiWindowsFrameLoop.SystemAnimationsEnabled);
         window.Destroying += async (_, _) =>
         {
+            if (shutdownStarted) return;
+            shutdownStarted = true;
             try
             {
-                FinishAppearance();
+                CleanupStep(FinishAppearance);
                 Close();
             }
             finally
             {
                 try
                 {
-                    nativeInput?.Dispose();
-                    chrome?.Dispose();
-                    navigation?.RequestStop();
+                    CleanupStep(() => nativeInput?.Dispose());
+                    CleanupStep(() => chrome?.Dispose());
+                    CleanupStep(() => navigation?.RequestStop());
                     try
                     {
                         if (vJoyJobs is not null)
@@ -186,7 +189,12 @@ internal sealed partial class OscReceiverPage
                         // The job may have finished with an unclaimed native output.
                         // Join the UI-side completion before releasing the workspace.
                         try { await activePreparation; }
-                        finally { await workspace.DisposeAsync(); }
+                        finally
+                        {
+                            try { await advertisementUpdate.WaitAsync(TimeSpan.FromSeconds(2)); }
+                            catch (Exception failure) { Debug.WriteLine(failure); }
+                            finally { await workspace.DisposeAsync(); }
+                        }
                     }
                 }
                 catch (Exception failure) { Debug.WriteLine(failure); }
@@ -197,6 +205,12 @@ internal sealed partial class OscReceiverPage
                 }
             }
         };
+    }
+
+    private static void CleanupStep(Action action)
+    {
+        try { action(); }
+        catch (Exception failure) { Debug.WriteLine(failure); }
     }
 
     private async void Navigate(WorkspaceSection section, ModuleEntry? module = null, OscClientEntry? client = null)
