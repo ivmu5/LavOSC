@@ -73,7 +73,7 @@ internal sealed partial class OscReceiverPage
         port.SetBinding(Entry.TextProperty, new Binding(nameof(OscClientEntry.FeedbackPort), BindingMode.OneWay, stringFormat: "{0}"));
         var result = Caption();
         result.IsVisible = false;
-        var save = MakeButton("Сохранить порт");
+        var save = MakeButton("Сохранить порт", glyph: ActionGlyph.Save);
         save.Clicked += (_, _) =>
         {
             if (!TryNumber(port.Text, 1, 65535, out int value))
@@ -110,7 +110,7 @@ internal sealed partial class OscReceiverPage
 
     private View MakeDashboardClients()
     {
-        var showAll = MakeButton("Все клиенты");
+        var showAll = MakeButton("Все клиенты", glyph: ActionGlyph.Clients);
         showAll.Clicked += (_, _) => openClients();
         var panel = new Grid
         {
@@ -169,7 +169,7 @@ internal sealed partial class OscReceiverPage
         var address = MakeEntry(Keyboard.Default);
         address.Placeholder = "IPv4";
         SemanticProperties.SetDescription(address, "IPv4 клиента");
-        var add = MakeButton("Добавить IP");
+        var add = MakeButton("Добавить IP", glyph: ActionGlyph.Add);
         var warning = Caption();
         warning.SetDynamicResource(Label.TextColorProperty, UiThemeManager.ColorKey(UiColorRole.Warning));
         warning.IsVisible = false;

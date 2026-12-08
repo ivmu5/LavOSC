@@ -27,9 +27,9 @@ internal sealed partial class OscReceiverPage : ContentPage
     private readonly Entry port = MakeEntry(Keyboard.Numeric);
     private readonly Picker device = MakeDevicePicker();
     private readonly Entry dllPath = MakeEntry(Keyboard.Plain);
-    private readonly Button listen = MakeButton("Начать приём");
-    private readonly Button calibrate = MakeButton("Выставить центр");
-    private readonly Button prepare = MakeButton("Подготовить vJoy");
+    private readonly Button listen = MakeButton("Начать приём", glyph: ActionGlyph.Play);
+    private readonly Button calibrate = MakeButton("Выставить центр", glyph: ActionGlyph.Target);
+    private readonly Button prepare = MakeButton("Подготовить vJoy", glyph: ActionGlyph.Tools);
     private readonly Label networkStatus = Caption();
     private readonly Label routingStatus = Caption();
     private readonly Label sampleStatus = Caption();
@@ -260,7 +260,7 @@ internal sealed partial class OscReceiverPage : ContentPage
             device.IsEnabled = !active && !pedalsActive && !working;
             dllPath.IsEnabled = device.IsEnabled;
             prepare.IsEnabled = !working && GetInactiveOutputAxes(active, pedalsActive) != VJoyAxes.None;
-            settingsListen.Text = input?.Listening == true ? "Остановить приём" : "Начать приём";
+            UpdateListenButton(settingsListen, input?.Listening == true);
             return;
         }
 
@@ -274,7 +274,7 @@ internal sealed partial class OscReceiverPage : ContentPage
         if (CurrentSection == WorkspaceSection.Dashboard)
         {
             var input = receiver?.Snapshot();
-            listen.Text = input?.Listening == true ? "Остановить приём" : "Начать приём";
+            UpdateListenButton(listen, input?.Listening == true);
             UpdateDashboardStatus(input, active, pedalsActive);
             if (dashboardDiagnostics?.IsVisible == true)
             {
@@ -409,7 +409,12 @@ internal sealed partial class OscReceiverPage : ContentPage
         return label;
     }
 
-    private static Button MakeButton(string text, bool primary = false) => Ui.Button(text, primary);
+    private static Button MakeButton(string text, bool primary = false, string? glyph = null)
+    {
+        var button = Ui.Button(text, primary);
+        if (glyph is not null) SetButtonGlyph(button, glyph);
+        return button;
+    }
     private static Entry MakeEntry(Keyboard keyboard) => Ui.Entry(keyboard: keyboard);
     private static Slider MakeSlider(double min, double max) => Ui.Slider(min, max, min);
 

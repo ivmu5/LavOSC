@@ -290,7 +290,7 @@ internal sealed partial class OscReceiverPage
         field.SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(UiColorRole.Surface));
         SemanticProperties.SetDescription(field, "OSC-адрес");
 
-        var copy = MakeButton("⧉");
+        var copy = MakeButton("", glyph: ActionGlyph.Copy);
         copy.FontFamily = "Segoe UI Symbol";
         copy.FontSize = 16;
         copy.WidthRequest = 36;
