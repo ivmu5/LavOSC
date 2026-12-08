@@ -9,7 +9,7 @@ using Laveyana.Maui.UI.Themes;
 
 namespace Laveyana.LavOSC;
 
-internal enum WorkspaceSection { Dashboard, Modules, Clients, Settings }
+internal enum WorkspaceSection { Dashboard, Modules, Clients, Settings, ModuleDetails, ClientDetails }
 
 internal sealed partial class OscReceiverPage
 {
@@ -41,7 +41,15 @@ internal sealed partial class OscReceiverPage
     private Grid dashboardContent = null!;
     private UiAdaptiveGrid? dashboardDiagnostics;
     private UiSettingsPanel settingsPanel = null!;
-    private ContentView dashboardClientSlot = null!;
+    private View dashboardClients = null!;
+    private View dashboardControl = null!;
+    private View moduleFilters = null!;
+    private View clientRules = null!;
+    private View clientOptions = null!;
+    private readonly ContentView selectedModuleActions = new();
+    private readonly ContentView selectedClientOptions = new();
+    private ModuleEntry? displayedModule;
+    private OscClientEntry? displayedClient;
     private View[] workspacePages = [];
 
     private void BuildSectionViews()
@@ -74,10 +82,9 @@ internal sealed partial class OscReceiverPage
         catalog = MakeCatalog();
         clientsView = MakeClientsView();
         var settings = MakeSettings();
-        workspacePages = [dashboard, catalog, clientsView, settings];
-        dashboardContent.Margin = new Thickness(16, 10, 16, 12);
-        foreach (View page in workspacePages.Skip(1))
-            page.Margin = new Thickness(16, 10, 16, 12);
+        var modulePage = MakePage(moduleDetailsScroll, WorkspaceSection.ModuleDetails, "Информация", "Настройки и OSC");
+        var clientPage = MakeClientDetailsPage();
+        workspacePages = [dashboard, catalog, clientsView, MakePage(settings, WorkspaceSection.Settings), modulePage, clientPage];
 
         openCatalogModule = entry => Navigate(WorkspaceSection.Modules, entry);
         openModules = () => Navigate(WorkspaceSection.Modules);
@@ -88,138 +95,88 @@ internal sealed partial class OscReceiverPage
     private void ActivateSection(WorkspaceSection section, ModuleEntry? selectedModule, OscClientEntry? selectedClient)
     {
         View page = workspacePages[(int)section];
-        if (!ReferenceEquals(activeSection, page))
-        {
-            ClearPinnedBodies();
-            if (detailsSlot is not null)
-                detailsSlot.Content = null;
-            detailsSlot = null;
-            moduleDetails.Children.Clear();
-            oscReferenceScroll.Content = null;
-            activeSection = page;
-            CurrentSection = section;
+        ClearPinnedBodies();
+        if (detailsSlot is not null) detailsSlot.Content = null;
+        detailsSlot = null;
+        moduleDetails.Children.Clear();
+        selectedModuleActions.Content = null;
+        oscReferenceScroll.Content = null;
+        selectedClientOptions.Content = null;
+        feedbackStatus = null;
+        activeSection = page;
+        CurrentSection = section;
+        displayedModule = selectedModule;
+        displayedClient = selectedClient;
 
-            if (section == WorkspaceSection.Dashboard)
+        switch (section)
+        {
+            case WorkspaceSection.Dashboard:
                 ShowPinnedModules();
-            else if (section == WorkspaceSection.Modules)
-                FilterModules(selectedModule);
-            else if (section == WorkspaceSection.Clients)
+                break;
+            case WorkspaceSection.Modules:
+                FilterModules();
+                break;
+            case WorkspaceSection.ModuleDetails:
+                ShowModuleDetails();
+                break;
+            case WorkspaceSection.ClientDetails:
+                selectedClientOptions.Content = selectedClient is null
+                    ? Caption("Клиент больше не доступен.") : MakeClientFeedback(selectedClient);
                 RefreshClientTraffic();
-        }
-        else if (section == WorkspaceSection.Modules && selectedModule is not null)
-            FilterModules(selectedModule);
-
-        if (section == WorkspaceSection.Clients && selectedClient is not null)
-        {
-            clientsList.SelectedItem = selectedClient;
-            if (clientsList.Handler is not null)
-                clientsList.ScrollTo(selectedClient, position: ScrollToPosition.MakeVisible, animate: false);
+                break;
         }
     }
 
     private Grid MakeDashboard()
     {
-        var diagnosticsToggle = MakeButton("IP и диагностика");
         var reload = MakeButton("Обновить IP");
         reload.Clicked += (_, _) => ShowAddresses();
-        var summaries = dashboardDiagnostics = Ui.Cards(2);
+        var diagnostics = MakeButton("Диагностика");
+        var summaries = dashboardDiagnostics = Ui.Cards(1);
         summaries.SetCards([
             Card(new VerticalStackLayout
             {
                 Spacing = 7,
-                Children =
-                {
-                    Row(Heading("Приём OSC", 17), reload), networkStatus, localAddresses, discoveryStatus, routingStatus
-                }
+                Children = { networkStatus, localAddresses, discoveryStatus, routingStatus, reload }
             }),
             Card(new VerticalStackLayout
             {
                 Spacing = 7,
-                Children = { Heading("vJoy", 17), vJoyStatus, vJoyDevices, vJoyLibrary }
+                Children = { vJoyStatus, vJoyDevices, vJoyLibrary }
             })
         ]);
         summaries.IsVisible = false;
-        var catalogButton = MakeButton("Каталог");
-        catalogButton.Clicked += (_, _) => openModules();
-        var inlineClients = new ContentView { HeightRequest = 260, IsVisible = false };
-        var moduleHeading = Row(Heading("Закреплённые модули", 20), catalogButton);
-        var mainBody = new VerticalStackLayout
-        {
-            Spacing = 12,
-            Children = { summaries, moduleHeading, pinnedCards, emptyDashboard, inlineClients }
-        };
-        var content = new ScrollView { Content = mainBody };
-        var clientsPanel = MakeDashboardClients();
-        dashboardClientSlot = new ContentView { Content = clientsPanel };
-        var sidebar = new Grid { Children = { dashboardClientSlot } };
-        sidebar.SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(UiColorRole.Surface));
-        var right = new ColumnDefinition(280);
-        var dashboard = new Grid
-        {
-            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), right }
-        };
-
-        var status = new Grid
-        {
-            ColumnSpacing = 12,
-            ColumnDefinitions =
-            {
-                new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star),
-                new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Auto)
-            }
-        };
-        status.Add(StatusMetric("Приём OSC", oscOverview, oscIndicator));
-        status.Add(StatusMetric("Выход vJoy", vJoyOverview, vJoyIndicator), 1);
-        status.Add(listen, 2);
-        status.Add(diagnosticsToggle, 3);
-
-        dashboardContent = new Grid
-        {
-            RowSpacing = 12,
-            RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star) }
-        };
-        dashboardContent.Add(Card(status));
-        dashboardContent.Add(content, 0, 1);
-        dashboard.Add(dashboardContent);
-        dashboard.Add(sidebar, 1);
-
-        bool sideBySide = true;
-        void UpdateCardHeight() => pinnedCards.MinimumSingleRowHeight = sideBySide && !summaries.IsVisible
-            ? Math.Max(0, content.Height - moduleHeading.Height - mainBody.Spacing)
-            : 0;
-
-        content.SizeChanged += (_, _) => UpdateCardHeight();
-        moduleHeading.SizeChanged += (_, _) => UpdateCardHeight();
-        diagnosticsToggle.Clicked += async (_, _) =>
+        diagnostics.Clicked += (_, _) =>
         {
             summaries.IsVisible = !summaries.IsVisible;
+            diagnostics.Text = summaries.IsVisible ? "Скрыть диагностику" : "Диагностика";
             if (summaries.IsVisible) Refresh();
-            diagnosticsToggle.Text = summaries.IsVisible ? "Скрыть диагностику" : "IP и диагностика";
-            UpdateCardHeight();
-            if (summaries.IsVisible && content.ScrollY > 0)
-                await content.ScrollToAsync(0, 0, animated: false);
         };
-        dashboard.SizeChanged += (_, _) =>
+        dashboardControl = new ScrollView
         {
-            if (dashboard.Width <= 0)
-                return;
-            bool next = dashboard.Width >= 900;
-            right.Width = next ? Math.Clamp(Math.Floor(dashboard.Width * .27), 260, 330) : 0;
-            if (sideBySide == next)
-                return;
-
-            sideBySide = next;
-            dashboardClientSlot.Content = null;
-            inlineClients.Content = null;
-            sidebar.IsVisible = next;
-            inlineClients.IsVisible = !next;
-            if (next)
-                dashboardClientSlot.Content = clientsPanel;
-            else
-                inlineClients.Content = clientsPanel;
-            UpdateCardHeight();
+            Content = Ui.Stack(10, StatusMetric("Приём OSC", oscOverview, oscIndicator), listen,
+                StatusMetric("Выход vJoy", vJoyOverview, vJoyIndicator), diagnostics, summaries)
         };
-        return dashboard;
+        dashboardClients = MakeDashboardClients();
+
+        var links = Ui.Cards(3);
+        links.SetCards(WorkspaceTabs.Where(tab => tab.Section != WorkspaceSection.Dashboard)
+            .Select(tab => (View)PageLink(tab.Title, () => Navigate(tab.Section))).ToArray());
+        var add = MakeButton("+");
+        add.Clicked += (_, _) => openModules();
+        ToolTipProperties.SetText(add, "Добавить модуль");
+        var heading = Row(Heading("Закреплённые модули", 20), add);
+        var body = new VerticalStackLayout { Spacing = 10, Children = { links, heading, pinnedCards, emptyDashboard } };
+        return dashboardContent = MakePage(new ScrollView { Content = body }, WorkspaceSection.Dashboard,
+            "Управление", "Клиенты");
+    }
+
+    private Button PageLink(string title, Action action)
+    {
+        var button = MakeButton(title);
+        button.MinimumHeightRequest = 46;
+        button.Clicked += (_, _) => action();
+        return button;
     }
 
     private void UpdateDashboardStatus(OscReceiverSnapshot? input, bool wheelActive, bool pedalsActive)
