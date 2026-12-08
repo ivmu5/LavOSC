@@ -1,6 +1,6 @@
 # Migration release-candidate audit
 
-Application version: 1.26.12.0. UI packages remain pinned to 1.26.12.7. Core/module project version defaults are intentionally unchanged (0.1.0); the manual release workflow accepts the four-component app tag as well as existing three-component tags. No tag or release is created here.
+Application version: 1.26.12.0. UI packages remain pinned to 1.26.12.8. Core/module project version defaults are intentionally unchanged (0.1.0); the manual release workflow accepts the four-component app tag as well as existing three-component tags. No tag or release is created here.
 
 Changes after static review:
 - Cancel stale vJoy work when output sessions or device options change. Ignore stale completion and progress; dispose unclaimed native handles.
