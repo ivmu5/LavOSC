@@ -10,13 +10,20 @@ namespace Laveyana.LavOSC;
 internal sealed partial class OscReceiverPage
 {
     private const string WheelAlias = "whell";
-    private readonly ProgressBar throttleBar = new() { ProgressColor = Accent, HeightRequest = 10 };
-    private readonly ProgressBar brakeBar = new() { ProgressColor = Warning, HeightRequest = 10 };
+    private readonly ProgressBar throttleBar = MakePedalProgress(UiColorRole.Accent);
+    private readonly ProgressBar brakeBar = MakePedalProgress(UiColorRole.Warning);
     private readonly Label throttleValue = MetricValue(20);
     private readonly Label brakeValue = MetricValue(20);
     private readonly Label pedalStatus = Caption();
     private IDisposable? pedalRegistration;
     private PedalSession? pedals;
+
+    private static ProgressBar MakePedalProgress(UiColorRole role)
+    {
+        var bar = new ProgressBar { HeightRequest = 10 };
+        bar.SetDynamicResource(ProgressBar.ProgressColorProperty, UiThemeManager.ColorKey(role));
+        return bar;
+    }
 
     private View MakePedalBody() => new VerticalStackLayout
     {
@@ -37,14 +44,15 @@ internal sealed partial class OscReceiverPage
             Children = { Heading(name, 14), Caption(axis) }
         };
         SemanticProperties.SetDescription(bar, name);
-        return new Border
+        var meter = new Border
         {
-            BackgroundColor = ColorFor(UiColorRole.Overlay),
             StrokeThickness = 0,
             StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 8 },
             Padding = new Thickness(10, 6),
             Content = new VerticalStackLayout { Spacing = 2, Children = { Row(label, value), bar } }
         };
+        meter.SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(UiColorRole.Overlay));
+        return meter;
     }
 
     private void RefreshPedals(PedalSnapshot? snapshot)

@@ -21,11 +21,17 @@ internal sealed partial class OscReceiverPage
     private readonly VerticalStackLayout moduleDetails = new() { Spacing = 12 };
     private readonly ScrollView moduleDetailsScroll = new();
     private readonly ScrollView oscReferenceScroll = new();
-    private readonly SearchBar moduleSearch = new()
+    private readonly SearchBar moduleSearch = MakeModuleSearch();
+
+    private static SearchBar MakeModuleSearch()
     {
-        Placeholder = "Название или OSC-адрес", TextColor = Text, PlaceholderColor = Muted,
-        FontFamily = "Inter", FontSize = 13
-    };
+        var search = new SearchBar { Placeholder = "Название или OSC-адрес" };
+        search.SetDynamicResource(SearchBar.TextColorProperty, UiThemeManager.ColorKey(UiColorRole.Text));
+        search.SetDynamicResource(SearchBar.PlaceholderColorProperty, UiThemeManager.ColorKey(UiColorRole.Muted));
+        search.SetDynamicResource(SearchBar.FontFamilyProperty, UiThemeManager.FontFamilyKey);
+        search.SetDynamicResource(SearchBar.FontSizeProperty, UiThemeManager.FontSizeKey(Laveyana.Maui.UI.Design.UiTextRole.Body));
+        return search;
+    }
     private readonly Switch pinnedOnly = Ui.Switch();
     private readonly CollectionView moduleList = new() { SelectionMode = SelectionMode.Single };
     private ModuleEntry wheelModule = null!;
@@ -89,7 +95,7 @@ internal sealed partial class OscReceiverPage
             RowDefinitions = { new RowDefinition(GridLength.Star), lowerRow }
         };
         var listPanel = Card(listColumn);
-        listPanel.BackgroundColor = ColorFor(UiColorRole.Surface);
+        listPanel.SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(UiColorRole.Surface));
         listPanel.Padding = new Thickness(10);
         panes.Add(listPanel);
         panes.Add(moduleDetailsScroll, 1);
@@ -153,8 +159,8 @@ internal sealed partial class OscReceiverPage
             Binding = new Binding(nameof(ModuleEntry.IsPinned)), Value = true,
             Setters =
             {
-                new Setter { Property = Button.TextColorProperty, Value = Accent },
-                new Setter { Property = BackgroundColorProperty, Value = ColorFor(UiColorRole.Selected) }
+                new Setter { Property = Button.TextColorProperty, Value = ThemeResource(UiColorRole.Accent) },
+                new Setter { Property = BackgroundColorProperty, Value = ThemeResource(UiColorRole.Selected) }
             }
         });
         pinned.Clicked += (_, _) =>
@@ -170,7 +176,7 @@ internal sealed partial class OscReceiverPage
         var row = Row(new VerticalStackLayout { Spacing = 2, Children = { title, address } },
             new HorizontalStackLayout { Spacing = 4, VerticalOptions = LayoutOptions.Center, Children = { state, pinned } });
         row.ColumnSpacing = 6;
-        row.BackgroundColor = Panel;
+        row.SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(UiColorRole.Card));
         row.Margin = new Thickness(0, 0, 0, 4);
         row.Padding = new Thickness(8, 6);
         row.HeightRequest = 60;
@@ -190,12 +196,12 @@ internal sealed partial class OscReceiverPage
                     new VisualState
                     {
                         Name = "PointerOver",
-                        Setters = { new Setter { Property = BackgroundColorProperty, Value = ColorFor(UiColorRole.Button) } }
+                        Setters = { new Setter { Property = BackgroundColorProperty, Value = ThemeResource(UiColorRole.Button) } }
                     },
                     new VisualState
                     {
                         Name = "Selected",
-                        Setters = { new Setter { Property = BackgroundColorProperty, Value = ColorFor(UiColorRole.Selected) } }
+                        Setters = { new Setter { Property = BackgroundColorProperty, Value = ThemeResource(UiColorRole.Selected) } }
                     }
                 }
             }
@@ -315,13 +321,13 @@ internal sealed partial class OscReceiverPage
                 {
                     var sample = Caption(example);
                     sample.FontFamily = "Consolas";
-                    sample.TextColor = Accent;
+                    sample.SetDynamicResource(Label.TextColorProperty, UiThemeManager.ColorKey(UiColorRole.Accent));
                     details.Children.Add(sample);
                 }
                 if (endpoint.Notes is { } notes)
                     details.Children.Add(Caption(notes));
                 var block = Card(details);
-                block.BackgroundColor = ColorFor(UiColorRole.Overlay);
+                block.SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(UiColorRole.Overlay));
                 block.Padding = new Thickness(10);
                 reference.Children.Add(block);
             }
@@ -336,7 +342,7 @@ internal sealed partial class OscReceiverPage
         field.IsReadOnly = true;
         field.FontFamily = "Consolas";
         field.FontSize = 13;
-        field.BackgroundColor = ColorFor(UiColorRole.Surface);
+        field.SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(UiColorRole.Surface));
         SemanticProperties.SetDescription(field, "OSC-адрес");
 
         var copy = MakeButton("⧉");
@@ -377,7 +383,7 @@ internal sealed partial class OscReceiverPage
         };
         if (entry.SupportsFeedback)
         {
-            var toggle = new Switch { OnColor = Accent };
+            var toggle = Ui.Switch();
             toggle.SetBinding(Switch.IsToggledProperty, nameof(ModuleEntry.FeedbackEnabled), BindingMode.OneWay);
             SemanticProperties.SetDescription(toggle, "Отправлять данные модуля по OSC");
             toggle.Toggled += (_, args) =>
@@ -396,7 +402,7 @@ internal sealed partial class OscReceiverPage
     private static Label MakeModuleError()
     {
         var status = Caption();
-        status.TextColor = Warning;
+        status.SetDynamicResource(Label.TextColorProperty, UiThemeManager.ColorKey(UiColorRole.Warning));
         status.SetBinding(Label.TextProperty, nameof(ModuleEntry.Error));
         status.SetBinding(IsVisibleProperty, nameof(ModuleEntry.HasError));
         return status;

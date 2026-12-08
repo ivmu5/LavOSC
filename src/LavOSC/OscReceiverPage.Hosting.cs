@@ -55,8 +55,12 @@ internal sealed partial class OscReceiverPage
         var workspace = new UiWorkspaceFactory(definition)
             .AttachOwned(window, applicationScope.CreateChild(UiScopeKind.Window), dispatcher);
         uiWorkspace = workspace;
-        var theme = workspace.UseTheme(MauiProgram.InitialTheme);
+        var theme = themeManager = workspace.UseTheme(LoadAppearance());
+        workspace.Root.SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(UiColorRole.Background));
+        theme.ThemeChanged += OnAppearanceChanged;
+        ApplyAppearanceToWindow(window);
         var animations = workspace.UseAnimations(UiWindowsFrameLoop.Start);
+        settingsPanel.UseAnimations(animations);
         animations.SetReducedMotion(!UiWindowsFrameLoop.SystemAnimationsEnabled);
         var input = new UiInputRouter(dispatcher);
         // One address per section. The window owns the four existing section views;
@@ -141,10 +145,11 @@ internal sealed partial class OscReceiverPage
                 chrome = UiWindowsChrome.Attach(window, options);
                 if (chrome is not null)
                 {
-                    chrome.ApplyTheme(theme.Current);
+                    ApplyAppearanceToWindow(window);
                     header.IsVisible = false;
                     workspace.Root.Margin = new Thickness(0, chrome.ContentInset, 0, 0);
                 }
+                ApplyAppearanceToWindow(window);
                 nativeInput = UiWindowsInputAdapter.Attach(window, input);
                 var outcome = await service.Root.StartAsync();
                 PresentCommitted(outcome.Snapshot);
@@ -161,6 +166,7 @@ internal sealed partial class OscReceiverPage
         {
             try
             {
+                FinishAppearance();
                 Close();
             }
             finally

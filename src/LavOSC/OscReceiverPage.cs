@@ -18,17 +18,11 @@ namespace Laveyana.LavOSC;
 
 internal sealed partial class OscReceiverPage : ContentPage
 {
-    // Custom OSC graphics and state-dependent status colors use the same semantic
-    // palette as the workspace. General controls use dynamic theme resources.
-    private static readonly UiTheme InitialPalette = UiTheme.Create(MauiProgram.InitialTheme);
-    private static Color ColorFor(UiColorRole role) => InitialPalette[role];
-    private static Color Canvas => ColorFor(UiColorRole.Background);
-    private static Color Panel => ColorFor(UiColorRole.Card);
-    private static Color Outline => ColorFor(UiColorRole.Border);
-    private static Color Text => ColorFor(UiColorRole.Text);
-    private static Color Muted => ColorFor(UiColorRole.Muted);
-    private static Color Accent => ColorFor(UiColorRole.Accent);
-    private static Color Warning => ColorFor(UiColorRole.Warning);
+    private static readonly UiTheme DefaultPalette = UiTheme.Create(MauiProgram.InitialTheme);
+    private Color ColorFor(UiColorRole role) => (themeManager?.Current ?? DefaultPalette)[role];
+    private Color Muted => ColorFor(UiColorRole.Muted);
+    private Color Accent => ColorFor(UiColorRole.Accent);
+    private Color Warning => ColorFor(UiColorRole.Warning);
 
     private readonly Entry port = MakeEntry(Keyboard.Numeric);
     private readonly Picker device = MakeDevicePicker();
@@ -341,7 +335,7 @@ internal sealed partial class OscReceiverPage : ContentPage
         string? issue = snapshot?.Notice;
         notice.IsVisible = issue is not null || receiving && !calibrated;
         notice.Text = issue ?? "Требуется калибровка.";
-        notice.TextColor = Warning;
+        notice.SetDynamicResource(Label.TextColorProperty, UiThemeManager.ColorKey(UiColorRole.Warning));
 
         double position = snapshot?.Position ?? 0;
         if (gauge.Position != position || gauge.Active != active)
@@ -459,6 +453,7 @@ internal sealed partial class OscReceiverPage : ContentPage
     {
         public double Position { get; set; }
         public bool Active { get; set; }
+        public UiTheme Theme { get; set; } = DefaultPalette;
 
         public void Draw(ICanvas canvas, RectF area)
         {
@@ -469,22 +464,22 @@ internal sealed partial class OscReceiverPage : ContentPage
             float middle = area.Center.Y;
             float center = left + width / 2;
             float point = center + (float)Math.Clamp(Position, -1, 1) * width / 2;
-            canvas.FillColor = ColorFor(UiColorRole.Overlay);
+            canvas.FillColor = Theme[UiColorRole.Overlay];
             canvas.FillRoundedRectangle(area.Left, middle - 12, area.Width, 24, 8);
-            canvas.FillColor = Outline.WithAlpha(.72f);
+            canvas.FillColor = Theme[UiColorRole.Border].WithAlpha(.72f);
             canvas.FillRoundedRectangle(left, middle - 2, width, 4, 2);
             for (int tick = 0; tick <= 8; tick++)
             {
                 float x = left + width * tick / 8;
                 canvas.FillRectangle(x - .5f, middle + 14, 1, tick % 4 == 0 ? 6 : 3);
             }
-            var pointer = Active ? Accent : Muted;
+            var pointer = Theme[Active ? UiColorRole.Accent : UiColorRole.Muted];
             if (point != center)
             {
                 canvas.FillColor = pointer.WithAlpha(.75f);
                 canvas.FillRectangle(Math.Min(center, point), middle - 2, Math.Abs(point - center), 4);
             }
-            canvas.FillColor = Outline;
+            canvas.FillColor = Theme[UiColorRole.Border];
             canvas.FillRoundedRectangle(center - 1, middle - 7, 2, 14, 1);
             canvas.FillColor = pointer.WithAlpha(.18f);
             canvas.FillCircle(point, middle, 10);
