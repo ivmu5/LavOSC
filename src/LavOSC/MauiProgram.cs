@@ -1,5 +1,7 @@
 using Laveyana.Maui.UI;
 using Laveyana.Maui.UI.Core;
+using Laveyana.Maui.UI.Resources;
+using Laveyana.Maui.UI.Scheduling;
 using Laveyana.Maui.UI.Themes;
 using Laveyana.Maui.UI.Windows.Windowing;
 using Microsoft.Maui.Hosting;
@@ -29,6 +31,10 @@ public static class MauiProgram
                         window.AppWindow.SetIcon(iconPath);
                 })));
         builder.Services.AddLaveyanaUiCore();
+        builder.Services.AddLaveyanaResources(new UiResourceProfile(
+            new UiResourceAmounts(Math.Max(1, Environment.ProcessorCount - 1), 2, 1),
+            groups: [new UiResourceGroup(OscReceiverPage.VJoyWork, new UiResourceAmounts(1, 1, 1))]));
+        builder.Services.AddLaveyanaJobs(capacity: 32);
         return builder.Build();
     }
 }

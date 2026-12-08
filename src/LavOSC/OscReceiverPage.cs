@@ -56,7 +56,6 @@ internal sealed partial class OscReceiverPage : ContentPage
     private readonly GraphicsView gaugeView = new() { HeightRequest = 46 };
     private readonly IDispatcherTimer timer;
     private readonly Stopwatch rateClock = Stopwatch.StartNew();
-    private readonly CancellationTokenSource lifetime = new();
     private readonly OscRouter router;
     private OscUdpReceiver? receiver;
     private IDisposable? wheelRegistration;
@@ -155,9 +154,7 @@ internal sealed partial class OscReceiverPage : ContentPage
         timer.Stop();
         clientTimer.Stop();
         feedbackDelivery?.Dispose();
-        lifetime.Cancel();
-        if (!working)
-            lifetime.Dispose();
+        vJoyJobs?.RequestStop();
         StopListening();
         CloseExtensionModules();
         moduleList.ItemsSource = null;
