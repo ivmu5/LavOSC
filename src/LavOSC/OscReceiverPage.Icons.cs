@@ -13,7 +13,7 @@ internal sealed partial class OscReceiverPage
             Play = "\uE768", Stop = "\uE71A", Target = "\uE81E", Tools = "\uE90F",
             Modules = "\uE8FD", Clients = "\uE770", Settings = "\uE713",
             Network = "\uE968", Palette = "\uE790", Filter = "\uE71C",
-            Collapse = "\uE70E", Unpin = "\uE77A";
+            Collapse = "\uE70E", Unpin = "\uE77A", Check = "\uE73E", Shield = "\uEA18", Warning = "\uE7BA";
     }
 
     private static string? NavigationGlyph(string title) => title switch

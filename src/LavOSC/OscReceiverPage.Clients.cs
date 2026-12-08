@@ -251,7 +251,7 @@ internal sealed partial class OscReceiverPage
             }
             else
             {
-                var button = MakeButton("");
+                var button = MakeButton("", glyph: ActionGlyph.Shield);
                 button.SetBinding(Button.TextProperty, nameof(OscClientEntry.Action));
                 button.Clicked += (_, _) =>
                 {

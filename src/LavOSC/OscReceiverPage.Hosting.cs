@@ -176,6 +176,7 @@ internal sealed partial class OscReceiverPage
                     CleanupStep(() => nativeInput?.Dispose());
                     CleanupStep(CloseRailOverlay);
                     workspace.LayoutChanged -= OnWorkspaceLayoutChanged;
+                    CleanupStep(DetachSettingsRail);
                     CleanupStep(DetachPageTitle);
                     CleanupStep(DetachCaptionReconciliation);
                     CleanupStep(() => chrome?.Dispose());
