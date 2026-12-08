@@ -1,3 +1,4 @@
+using Laveyana.Maui.UI.State.Collections;
 using Laveyana.Maui.UI.Controls;
 using Laveyana.Maui.UI.Themes;
 using System.Runtime.InteropServices;
@@ -13,7 +14,10 @@ namespace Laveyana.LavOSC;
 
 internal sealed partial class OscReceiverPage
 {
-    private readonly List<ModuleEntry> moduleEntries = [];
+    private readonly UiObservableCollection<ModuleEntry> moduleEntries = new();
+    private UiCollectionView<ModuleEntry>? filteredModules;
+    private string moduleQuery = "";
+    private bool filterPinned;
     private readonly VerticalStackLayout moduleDetails = new() { Spacing = 12 };
     private readonly ScrollView moduleDetailsScroll = new();
     private readonly ScrollView oscReferenceScroll = new();
@@ -47,6 +51,12 @@ internal sealed partial class OscReceiverPage
 
     private Grid MakeCatalog()
     {
+        filteredModules = new(moduleEntries, new()
+        {
+            Mode = UiCollectionViewMode.OnDemand,
+            Filter = module => MatchesModule(module, moduleQuery, filterPinned)
+        });
+        moduleList.ItemsSource = filteredModules;
         moduleList.ItemTemplate = new DataTemplate(MakeCatalogRow);
         moduleList.ItemSizingStrategy = ItemSizingStrategy.MeasureFirstItem;
         moduleList.EmptyView = Caption("Модули не найдены.");
@@ -206,8 +216,10 @@ internal sealed partial class OscReceiverPage
             if (target is { IsPinned: false })
                 pinnedOnly.IsToggled = false;
 
-            var filtered = moduleEntries.Where(module => MatchesModule(module, query, pinnedOnly.IsToggled)).ToArray();
-            moduleList.ItemsSource = filtered;
+            moduleQuery = query;
+            filterPinned = pinnedOnly.IsToggled;
+            var filtered = filteredModules!;
+            filtered.Refresh();
             moduleList.SelectedItem = selected is not null && filtered.Contains(selected) ? selected : filtered.FirstOrDefault();
         }
         finally

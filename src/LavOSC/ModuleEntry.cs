@@ -1,76 +1,65 @@
-using System.ComponentModel;
 using Laveyana.LavOSC.Core;
+using Laveyana.Maui.UI.State;
 
 namespace Laveyana.LavOSC;
 
-internal sealed class ModuleEntry(string name, string title, string enabledKey,
-    bool enabled = false, bool pinned = false, IOscModule? extension = null, string? validationError = null,
-    bool supportsFeedback = false)
-    : INotifyPropertyChanged
+[ObservableObject]
+internal sealed partial class ModuleEntry
 {
-    public string Name { get; } = name;
-    public string Title { get; } = title;
+    public ModuleEntry(string name, string title, string enabledKey,
+        bool enabled = false, bool pinned = false, IOscModule? extension = null, string? validationError = null,
+        bool supportsFeedback = false)
+    {
+        Name = name;
+        Title = title;
+        EnabledKey = enabledKey;
+        Extension = extension;
+        Available = validationError is null;
+        SupportsFeedback = supportsFeedback || extension is IOscFeedbackSource;
+        using (this.BeginUpdate())
+        {
+            IsEnabled = enabled;
+            IsPinned = pinned;
+            Error = validationError;
+        }
+    }
+
+    public string Name { get; }
+    public string Title { get; }
     public string Address => $"/{Name}";
-    public string EnabledKey { get; } = enabledKey;
+    public string EnabledKey { get; }
     public string PinnedKey => $"OscModulePinned.{Name}";
     public string FeedbackKey => $"OscModuleFeedback.{Name}";
-    public IOscModule? Extension { get; } = extension;
+    public IOscModule? Extension { get; }
     public IDisposable? Registration { get; set; }
-    public bool Available { get; } = validationError is null;
-    public bool SupportsFeedback => supportsFeedback || Extension is IOscFeedbackSource;
-    public bool FeedbackEnabled { get; private set; }
-    public bool IsEnabled { get; private set; } = enabled;
-    public bool IsPinned { get; private set; } = pinned;
-    public string PinAction => IsPinned ? "Убрать с главной" : "На главный экран";
-    public string PinGlyph => IsPinned ? "★" : "☆";
-    public string State => Error is not null ? "Ошибка" : IsEnabled ? "Включён" : "Выключен";
-    public string? Error { get; private set; } = validationError;
-    public bool HasError => Error is not null;
+    public bool Available { get; }
+    public bool SupportsFeedback { get; }
 
-    public event PropertyChangedEventHandler? PropertyChanged;
+    [Observable] public partial bool FeedbackEnabled { get; private set; }
+    [Observable] public partial bool IsEnabled { get; private set; }
+    [Observable] public partial bool IsPinned { get; private set; }
+    [Observable] public partial string? Error { get; private set; }
+
+    [Computed(nameof(FormatPinAction), nameof(IsPinned))]
+    public partial string PinAction { get; }
+    [Computed(nameof(FormatPinGlyph), nameof(IsPinned))]
+    public partial string PinGlyph { get; }
+    [Computed(nameof(FormatState), nameof(Error), nameof(IsEnabled))]
+    public partial string State { get; }
+    [Computed(nameof(GetHasError), nameof(Error))]
+    public partial bool HasError { get; }
+
+    private string FormatPinAction() => IsPinned ? "Убрать с главной" : "На главный экран";
+    private string FormatPinGlyph() => IsPinned ? "★" : "☆";
+    private string FormatState() => Error is not null ? "Ошибка" : IsEnabled ? "Включён" : "Выключен";
+    private bool GetHasError() => Error is not null;
 
     public bool Matches(string query, bool onlyPinned) => (!onlyPinned || IsPinned) &&
         (Title.Contains(query, StringComparison.OrdinalIgnoreCase) ||
          Address.Contains(query, StringComparison.OrdinalIgnoreCase));
 
-    public void SetEnabled(bool value)
-    {
-        if (IsEnabled == value)
-            return;
-
-        IsEnabled = value;
-        Notify(nameof(IsEnabled), nameof(State));
-    }
-
-    public void SetPinned(bool value)
-    {
-        if (IsPinned == value)
-            return;
-
-        IsPinned = value;
-        Notify(nameof(IsPinned), nameof(PinAction), nameof(PinGlyph));
-    }
-
-    public void SetError(string? value)
-    {
-        if (Error == value)
-            return;
-
-        Error = value;
-        Notify(nameof(Error), nameof(HasError), nameof(State));
-    }
-
-    public void SetFeedback(bool value)
-    {
-        if (FeedbackEnabled == value)
-            return;
-        FeedbackEnabled = value;
-        Notify(nameof(FeedbackEnabled));
-    }
-
-    private void Notify(params string[] properties)
-    {
-        foreach (string property in properties)
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
-    }
+    public void SetEnabled(bool value) => IsEnabled = value;
+    public void SetPinned(bool value) => IsPinned = value;
+    public void SetError(string? value) => Error = value;
+    public void SetFeedback(bool value) => FeedbackEnabled = value;
 }
