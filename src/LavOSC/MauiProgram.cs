@@ -6,7 +6,6 @@ using Laveyana.Maui.UI.Core;
 using Laveyana.Maui.UI.Resources;
 using Laveyana.Maui.UI.Scheduling;
 using Laveyana.Maui.UI.Themes;
-using Laveyana.Maui.UI.Windows.Windowing;
 using Microsoft.Maui.Hosting;
 using Microsoft.Maui.LifecycleEvents;
 
@@ -26,7 +25,6 @@ public static class MauiProgram
             .UseLaveyanaMauiUi(InitialTheme)
             .ConfigureFonts(fonts => fonts.AddFont("InterVariable.ttf", "Inter"))
             .ConfigureLifecycleEvents(events => events.AddWindows(windows => windows
-                .OnPlatformWindowSubclassed((window, _) => UiWindowsChrome.Prepare(window))
                 .OnWindowCreated(window =>
                 {
                     string iconPath = Path.Combine(AppContext.BaseDirectory, "Resources", "AppIcon", "lavosc.ico");

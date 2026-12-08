@@ -19,6 +19,19 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
+      - if: github.head_ref == 'chore/laveyana-ui-candidate' || github.ref_name == 'chore/laveyana-ui-candidate'
+        uses: actions/checkout@v6
+        with:
+          repository: ivmu5/Laveyana.Maui.UI
+          ref: 2a1750f96fd07f453c04f057e27d4ea36b1ca8d3
+          path: .ui-candidate
+          persist-credentials: false
+      - if: github.head_ref == 'chore/laveyana-ui-candidate' || github.ref_name == 'chore/laveyana-ui-candidate'
+        name: Pack exact shared UI candidate
+        working-directory: .ui-candidate
+        run: dotnet pack src/Laveyana.Maui.UI -c Release -o ../artifacts/ui-candidate
+      - if: github.head_ref == 'chore/laveyana-ui-candidate' || github.ref_name == 'chore/laveyana-ui-candidate'
+        run: dotnet nuget add source "${{ github.workspace }}/artifacts/ui-candidate" --name ui-candidate
       - run: |
           ulimit -c 0
           dotnet run --project tests/LavOSC.State.Tests/LavOSC.State.Tests.csproj -c Release
@@ -33,4 +46,21 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet workload install maui-windows
+      - if: github.head_ref == 'chore/laveyana-ui-candidate' || github.ref_name == 'chore/laveyana-ui-candidate'
+        uses: actions/checkout@v6
+        with:
+          repository: ivmu5/Laveyana.Maui.UI
+          ref: 2a1750f96fd07f453c04f057e27d4ea36b1ca8d3
+          path: .ui-candidate
+          persist-credentials: false
+      - if: github.head_ref == 'chore/laveyana-ui-candidate' || github.ref_name == 'chore/laveyana-ui-candidate'
+        name: Pack exact shared UI candidate
+        working-directory: .ui-candidate
+        shell: pwsh
+        run: |
+          dotnet pack src/Laveyana.Maui.UI -c Release -o ../artifacts/ui-candidate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet pack src/Laveyana.Maui.UI.Windows -c Release -o ../artifacts/ui-candidate
+      - if: github.head_ref == 'chore/laveyana-ui-candidate' || github.ref_name == 'chore/laveyana-ui-candidate'
+        run: dotnet nuget add source "${{ github.workspace }}/artifacts/ui-candidate" --name ui-candidate
       - run: dotnet build src/LavOSC/LavOSC.csproj -c Release -p:Platform=x64
