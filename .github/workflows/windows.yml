@@ -38,6 +38,9 @@ jobs:
           if (!(Test-Path artifacts/publish/Resources/AppIcon/lavosc.ico -PathType Leaf)) {
             throw 'The published window icon is missing.'
           }
+          if (!(Test-Path artifacts/publish/lavosc.png -PathType Leaf)) {
+            throw 'The SVG-derived caption image is missing.'
+          }
           Copy-Item LICENSE artifacts/publish/LICENSE.txt
           Compress-Archive -Path artifacts/publish/* -DestinationPath artifacts/LavOSC-win-x64.zip
       - uses: actions/upload-artifact@v7

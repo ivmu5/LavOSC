@@ -32,7 +32,8 @@
     <ProjectReference Include="../LavOSC.Modules.Pedals/LavOSC.Modules.Pedals.csproj" />
     <None Remove="Resources/AppIcon/lavosc.ico" />
     <Content Include="Resources/AppIcon/lavosc.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="Resources/AppIcon/lavosc.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- The caption PNG is generated from the vector source by MAUI Resizetizer. -->
+    <MauiImage Include="Resources/AppIcon/lavosc.svg" BaseSize="128,128" />
     <MauiImage Include="Resources/Images/*.svg" />
     <MauiFont Include="Resources/Fonts/InterVariable.ttf" />
     <Content Include="Resources/Fonts/Inter-OFL.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
