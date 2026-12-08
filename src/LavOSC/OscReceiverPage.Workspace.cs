@@ -159,7 +159,7 @@ internal sealed partial class OscReceiverPage
         };
         dashboardClients = MakeDashboardClients();
 
-        var links = Ui.Cards(3);
+        var links = Ui.Cards(3, 160);
         links.SetCards(WorkspaceTabs.Where(tab => tab.Section != WorkspaceSection.Dashboard)
             .Select(tab => (View)PageLink(tab.Title, () => Navigate(tab.Section))).ToArray());
         var add = MakeButton("+");

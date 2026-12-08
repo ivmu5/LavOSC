@@ -21,6 +21,8 @@ internal sealed partial class OscReceiverPage
     private NativePanel? pageTitleRoot;
     private NativeGrid? pageTitleOverlay;
     private NativeText? nativePageTitle;
+    private bool railLayoutQueued;
+    private ScrollView? clientRulesScroll, clientOptionsScroll;
 
     private View MakeFallbackHeader()
     {
@@ -87,6 +89,7 @@ internal sealed partial class OscReceiverPage
     {
         leftRail.Content = null;
         rightRail.Content = null;
+        if (moduleInfoPanel is ScrollView info) info.Content = null;
         // The views have a single owner at any moment. Only the workspace
         // controls rail geometry; content changes with committed navigation.
         switch (CurrentSection)
@@ -99,49 +102,46 @@ internal sealed partial class OscReceiverPage
                 leftRail.Content = moduleFilters;
                 break;
             case WorkspaceSection.ModuleDetails:
-                moduleInfoPanel ??= new ScrollView { Content = Ui.Stack(8, Heading("Модуль", 16),
-                    Caption("Управление модулем находится в центральной области.")) };
+                moduleInfoPanel ??= new ScrollView();
+                ((ScrollView)moduleInfoPanel).Content = Ui.Stack(8, Heading("Модуль", 16),
+                    Caption(displayedModule?.Title ?? "Недоступен"), Caption(displayedModule?.Address ?? ""));
                 moduleActionPanel ??= new Grid
                 {
                     RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star) }
                 };
                 if (moduleActionPanel is Grid panel && panel.Children.Count == 0)
                 {
-                    panel.Add(selectedModuleActions);
+                    panel.Add(new ScrollView { Content = selectedModuleActions, MaximumHeightRequest = 310 });
                     panel.Add(oscReferenceScroll, 0, 1);
                 }
                 leftRail.Content = moduleInfoPanel;
                 rightRail.Content = moduleActionPanel;
                 break;
             case WorkspaceSection.Clients:
-                rightRail.Content = new ScrollView { Content = DetachClientRules() };
+                rightRail.Content = clientRulesScroll ??= new ScrollView { Content = clientRules };
                 break;
             case WorkspaceSection.ClientDetails:
-                rightRail.Content = new ScrollView { Content = DetachClientOptions() };
+                rightRail.Content = clientOptionsScroll ??= new ScrollView { Content = clientOptions };
                 break;
         }
         UpdateCompactButtons();
     }
 
-    private View DetachClientRules()
-    {
-        if (clientRules.Parent is ScrollView previous) previous.Content = null;
-        return clientRules;
-    }
-
-    private View DetachClientOptions()
-    {
-        if (clientOptions.Parent is ScrollView previous) previous.Content = null;
-        return clientOptions;
-    }
-
     private void OnWorkspaceLayoutChanged(object? sender, UiWorkspaceLayoutPlan plan)
     {
-        if (closed) return;
-        if (railOverlayOwner is { } owner &&
-            uiWorkspace?.IsSectionVisible(ReferenceEquals(owner, leftRail) ? UiWorkspaceSlots.Navigation : UiWorkspaceSlots.Actions) == true)
-            CloseRailOverlay();
-        UpdateCompactButtons();
+        if (closed || railLayoutQueued) return;
+        // The layout notification is delivered during a workspace commit.
+        // Defer overlay dismissal until the transaction has finished.
+        railLayoutQueued = true;
+        if (!Dispatcher.Dispatch(() =>
+        {
+            railLayoutQueued = false;
+            if (closed) return;
+            if (railOverlayOwner is { } owner &&
+                uiWorkspace?.IsSectionVisible(ReferenceEquals(owner, leftRail) ? UiWorkspaceSlots.Navigation : UiWorkspaceSlots.Actions) == true)
+                CloseRailOverlay();
+            UpdateCompactButtons();
+        })) railLayoutQueued = false;
     }
 
     private void UpdateCompactButtons()
@@ -155,8 +155,9 @@ internal sealed partial class OscReceiverPage
 
     private async void ShowRailOverlay(ContentView owner, string title)
     {
-        if (closed || railOverlayHost is null || owner.Content is not View content) return;
+        if (closed || railOverlayHost is null) return;
         CloseRailOverlay();
+        if (owner.Content is not View content) return;
         owner.Content = null;
         var body = new ContentView { Content = content };
         var close = MakeButton("Закрыть");
@@ -190,7 +191,9 @@ internal sealed partial class OscReceiverPage
     {
         var session = railSession;
         railSession = null;
-        session?.Close();
+        try { session?.Close(); }
+        finally
+        {
         if (railOverlayBody is { } body && railOverlayOwner is { } owner)
         {
             var content = body.Content;
@@ -199,6 +202,7 @@ internal sealed partial class OscReceiverPage
         }
         railOverlayBody = railOverlayOwner = null;
         if (!closed) UpdateCompactButtons();
+        }
     }
 
     // Same centered, input-transparent native title as LavPulse; independent

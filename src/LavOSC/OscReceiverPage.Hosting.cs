@@ -42,8 +42,6 @@ internal sealed partial class OscReceiverPage
             .View(UiWorkspaceSlots.Content, _ => outlet)
             .View(UiWorkspaceSlots.Navigation, _ => leftRail)
             .View(UiWorkspaceSlots.Actions, _ => rightRail)
-            .View(UiWorkspaceSlots.NotificationExit, _ => new Grid { InputTransparent = true })
-            .View(UiWorkspaceSlots.CompactOperations, _ => new Grid { InputTransparent = true })
             .FiveZoneFallback("lavosc", new UiFiveZoneWorkspaceOptions
             {
                 ContentWidth = 720, MinimumRailWidth = 200, MaximumRailWidth = 280,
@@ -61,14 +59,15 @@ internal sealed partial class OscReceiverPage
         settingsPanel.UseAnimations(animations);
         animations.SetReducedMotion(!UiWindowsFrameLoop.SystemAnimationsEnabled);
         var input = new UiInputRouter(dispatcher);
-        // One address per section. The window owns the four existing section views;
-        // each page scope owns its visual subscription, not the shared OSC state.
+        // Each section has one window-owned view; item routes carry stable keys.
+        // Each page scope owns its visual subscription, not shared OSC state.
         var definitions = Enum.GetValues<WorkspaceSection>().ToDictionary(section => section, section =>
             new UiPageDefinition(page =>
             {
                 int fps = section switch
                 {
                     WorkspaceSection.Clients or WorkspaceSection.ClientDetails => 2,
+                    WorkspaceSection.Modules => 4,
                     WorkspaceSection.Settings => 4,
                     _ => 20
                 };

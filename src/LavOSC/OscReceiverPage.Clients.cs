@@ -101,8 +101,8 @@ internal sealed partial class OscReceiverPage
             Children =
             {
                 Heading($"Отправка OSC · {client.Address}", 18),
-                Row(Caption("Отправлять данные модулей"), toggle),
-                Row(Field("UDP-порт приёма клиента", port), save),
+                Caption("Отправлять данные модулей"), toggle,
+                Field("UDP-порт приёма клиента", port), save,
                 result, state, delivery
             }
         });
@@ -194,8 +194,8 @@ internal sealed partial class OscReceiverPage
             {
                 Heading("Доступ к OSC", 19),
                 modes,
-                explanation, Row(Caption("Добавлять новые IP в чёрный список"), blockNew),
-                Row(address, add), warning
+                explanation, Caption("Добавлять новые IP в чёрный список"), blockNew,
+                address, add, warning
             }
         });
     }
@@ -379,7 +379,7 @@ internal sealed partial class OscReceiverPage
         if (feedbackStatus is null)
             return;
         var status = feedbackDelivery?.Snapshot();
-        feedbackStatus.IsVisible = clientsList.SelectedItem is OscClientEntry { Allowed: true, FeedbackEnabled: true } &&
+        feedbackStatus.IsVisible = displayedClient is OscClientEntry { Allowed: true, FeedbackEnabled: true } &&
             status is { Recipients: > 0 };
         feedbackStatus.TextColor = status?.Failure is not null ? Warning : Muted;
         feedbackStatus.Text = status?.Failure ?? (status?.HasSources == true
