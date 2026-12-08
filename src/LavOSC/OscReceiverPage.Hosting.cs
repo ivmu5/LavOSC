@@ -36,6 +36,7 @@ internal sealed partial class OscReceiverPage
     {
         var outlet = new ContentView();
         var header = new HorizontalStackLayout { Spacing = 6, Padding = new Thickness(12, 4) };
+        header.Children.Add(new Image { Source = "lavosc.png", WidthRequest = 36, HeightRequest = 36, Aspect = Aspect.AspectFit });
         header.Children.Add(Ui.Text("LavOSC", bold: true));
         foreach (var (section, title) in WorkspaceTabs)
         {
@@ -138,17 +139,17 @@ internal sealed partial class OscReceiverPage
                 var options = new UiChromeOptions
                 {
                     Title = "LavOSC",
-                    IconFilePath = Path.Combine(AppContext.BaseDirectory, "Resources", "AppIcon", "lavosc.png"),
-                    LogoWidth = 32, LogoHeight = 32, InputRouter = input
+                    LogoUri = new Uri("ms-appx:///lavosc.png"),
+                    LogoWidth = 38, LogoHeight = 38, CaptionOpacity = 255, InputRouter = input
                 };
                 foreach (var (section, title) in WorkspaceTabs)
                     options.Tab(title, () => Navigate(section));
                 chrome = UiWindowsChrome.Attach(window, options);
                 if (chrome is not null)
                 {
-                    ApplyAppearanceToWindow(window);
                     header.IsVisible = false;
                     workspace.Root.Margin = new Thickness(0, chrome.ContentInset, 0, 0);
+                    AttachCaptionReconciliation(window);
                 }
                 ApplyAppearanceToWindow(window);
                 nativeInput = UiWindowsInputAdapter.Attach(window, input);
@@ -177,6 +178,7 @@ internal sealed partial class OscReceiverPage
                 try
                 {
                     CleanupStep(() => nativeInput?.Dispose());
+                    CleanupStep(DetachCaptionReconciliation);
                     CleanupStep(() => chrome?.Dispose());
                     CleanupStep(() => navigation?.RequestStop());
                     try

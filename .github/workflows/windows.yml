@@ -38,6 +38,10 @@ jobs:
           if (!(Test-Path artifacts/publish/Resources/AppIcon/lavosc.ico -PathType Leaf)) {
             throw 'The published window icon is missing.'
           }
+          $captionImages = Get-ChildItem artifacts/publish -File | Where-Object { $_.Name -match '^lavosc(?:\.scale-[0-9]+)?\.png$' }
+          if (!$captionImages) {
+            throw 'The SVG-derived caption image is missing.'
+          }
           Copy-Item LICENSE artifacts/publish/LICENSE.txt
           Compress-Archive -Path artifacts/publish/* -DestinationPath artifacts/LavOSC-win-x64.zip
       - uses: actions/upload-artifact@v7
