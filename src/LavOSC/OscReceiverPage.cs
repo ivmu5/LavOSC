@@ -68,10 +68,11 @@ internal sealed partial class OscReceiverPage : ContentPage
     private bool closed;
     private VJoyAxes pendingOutputs;
 
-    public OscReceiverPage(IReadOnlyList<IOscModule> modules)
+    public OscReceiverPage(IReadOnlyList<IOscModule> modules, Laveyana.LavOSC.Diagnostics.OscDiagnosticJournal reports)
     {
         // The page surrounds the window-scoped workspace. Its background is
         // synchronized by ApplyAppearanceToWindow, not global theme resources.
+        this.reports = reports;
         router = new(clientAccess.Accept);
         var preferences = Preferences.Default;
         port.Text = preferences.Get("OscPort", 8000).ToString(CultureInfo.InvariantCulture);
@@ -125,8 +126,27 @@ internal sealed partial class OscReceiverPage : ContentPage
         timer.Interval = TimeSpan.FromMilliseconds(50);
         timer.Tick += async (_, _) =>
         {
-            ResetBlockedSources();
-            await ConnectReadyOutputAsync();
+            if (closed) return;
+            try { SampleDiagnostics(); }
+            catch (Exception failure)
+            {
+                // A failed measurement must never prevent OSC/vJoy processing.
+                reports.Failure("reports", "sampling.failed", failure);
+            }
+            try
+            {
+                ResetBlockedSources();
+                await ConnectReadyOutputAsync();
+            }
+            catch (Exception failure)
+            {
+                // An incomplete output transition is not safe to continue.
+                reports.Failure("system", "output.transition-failed", failure);
+                StopListening();
+                error = "Не удалось обновить состояние выходов. Приём OSC остановлен.";
+                notifications?.ShowNotification("Ошибка OSC/vJoy", error);
+                Refresh();
+            }
         };
         timer.Start();
         StartClientMonitoring();
@@ -182,9 +202,11 @@ internal sealed partial class OscReceiverPage : ContentPage
                 receiver = new OscUdpReceiver(value, router, clientTraffic.Received);
                 AdvertiseHost(receiver.Snapshot().Port);
                 Preferences.Default.Set("OscPort", value);
+                reports.Record("osc", "receiver.started");
             }
             catch (Exception exception)
             {
+                reports.Failure("osc", "receiver.start-failed", exception);
                 StopListening();
                 error = $"Не удалось запустить приём OSC на порту {value}. {exception.Message}";
                 notifications?.ShowNotification("Ошибка приёма OSC", error);
@@ -216,6 +238,7 @@ internal sealed partial class OscReceiverPage : ContentPage
     {
         var previous = receiver;
         receiver = null;
+        if (previous is not null) reports.Record("osc", "receiver.stopped");
         CleanupStep(() => previous?.Dispose());
         CleanupStep(() => AdvertiseHost(null));
         CleanupStep(DetachWheel);

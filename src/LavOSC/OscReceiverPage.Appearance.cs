@@ -23,7 +23,7 @@ internal sealed partial class OscReceiverPage
     private static DynamicResource ThemeResource(UiColorRole role) =>
         new(UiThemeManager.ColorKey(role));
 
-    private static UiThemeSettings LoadAppearance()
+    private UiThemeSettings LoadAppearance()
     {
         try
         {
@@ -32,6 +32,7 @@ internal sealed partial class OscReceiverPage
         }
         catch (Exception failure)
         {
+            reports.Failure("ui", "theme.load-failed", failure);
             Debug.WriteLine(failure);
             return MauiProgram.InitialTheme;
         }
@@ -73,6 +74,7 @@ internal sealed partial class OscReceiverPage
         }
         catch (Exception failure)
         {
+            reports.Failure("ui", "theme.apply-failed", failure);
             Debug.WriteLine(failure);
             if (!closed) notifications?.ShowNotification("Оформление", "Не удалось применить тему.");
         }
@@ -90,6 +92,7 @@ internal sealed partial class OscReceiverPage
         }
         catch (Exception failure)
         {
+            reports.Failure("ui", "theme.save-failed", failure);
             Debug.WriteLine(failure);
             if (!closed) notifications?.ShowNotification("Оформление", "Не удалось сохранить настройки темы.");
         }

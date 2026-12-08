@@ -89,6 +89,7 @@ internal sealed partial class OscReceiverPage
             AllowDeviceCreation: allowSystemChanges && !wheelActive && !pedalsActive,
             AllowDriverRecovery: allowSystemChanges);
 
+        reports.Record("vjoy", arm ? "output.prepare" : "device.prepare");
         working = true;
         armedPreparation = arm ? axes : VJoyAxes.None;
         vJoyError = null;
@@ -147,6 +148,7 @@ internal sealed partial class OscReceiverPage
                 return;
             if (result.Status == UiResultStatus.Cancelled)
             {
+                reports.Record("vjoy", "prepare.cancelled");
                 vJoyMessage = "Подготовка vJoy отменена.";
                 if (!tracked) notifications?.ShowNotification("vJoy", vJoyMessage);
                 return;
@@ -154,6 +156,7 @@ internal sealed partial class OscReceiverPage
             if (!result.TryGetValue(out var prepared))
                 throw new InvalidOperationException(result.Error?.Message ?? "Не удалось подготовить vJoy.");
 
+            reports.Record("vjoy", "device.prepared");
             vJoyScan = prepared.Scan;
             preparedDeviceId = prepared.Id;
             vJoyMessage = prepared.Created ? $"Создано устройство №{prepared.Id} · оси X, Y, Z" :
@@ -196,11 +199,13 @@ internal sealed partial class OscReceiverPage
             }
 
             vJoyMessage = $"Устройство №{prepared.Id} · {VJoyOutput.FormatAxes(axes)}";
+            reports.Record("vjoy", "output.connected");
             Preferences.Default.Set("VJoyDevice", prepared.Id);
             if (!tracked) notifications?.ShowNotification("vJoy подключён", vJoyMessage);
         }
         catch (Exception exception)
         {
+            reports.Failure("vjoy", "prepare.failed", exception);
             if (closed || generation != preparationGeneration) return;
             vJoyError = exception.Message;
             if (arm && SessionIsCurrent())

@@ -9,6 +9,7 @@
   <ItemGroup>
     <PackageReference Include="Laveyana.Maui.UI" Version="1.26.12.8" />
     <ProjectReference Include="../../src/LavOSC.Core/LavOSC.Core.csproj" />
+    <Compile Include="../../src/LavOSC/Diagnostics/OscDiagnosticJournal.cs" Link="OscDiagnosticJournal.cs" />
     <Compile Include="../../src/LavOSC/WorkspaceRoute.cs" Link="WorkspaceRoute.cs" />
     <Compile Include="../../src/LavOSC/ModuleEntry.cs" Link="ModuleEntry.cs" />
     <Compile Include="../../src/LavOSC/OscClientEntry.cs" Link="OscClientEntry.cs" />

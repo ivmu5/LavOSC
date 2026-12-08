@@ -125,6 +125,7 @@ internal sealed partial class OscReceiverPage
             }
             catch (Exception exception)
             {
+                reports.Failure("modules", "initialize.failed", exception);
                 string name = module.GetType().Name;
                 extensions.Add(new(name, name, "", validationError: exception.Message));
             }
@@ -145,6 +146,7 @@ internal sealed partial class OscReceiverPage
         }
         catch (Exception exception)
         {
+            reports.Failure("modules", "enable.failed", exception);
             entry.SetError(exception.Message);
             return false;
         }
@@ -185,6 +187,7 @@ internal sealed partial class OscReceiverPage
         if (!enabled)
             entry.SetError(null);
         entry.SetEnabled(enabled);
+        reports.Record("modules", enabled ? "module.enabled" : "module.disabled");
         Preferences.Default.Set(entry.EnabledKey, enabled);
         ConfigureFeedback();
         Refresh();

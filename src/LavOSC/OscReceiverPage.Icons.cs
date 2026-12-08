@@ -25,7 +25,7 @@ internal sealed partial class OscReceiverPage
         "Приём OSC" or "Управление" => ActionGlyph.Network,
         "vJoy" => ActionGlyph.Tools,
         "Фильтры" => ActionGlyph.Filter,
-        "Информация" => ActionGlyph.Info,
+        "Информация" or "Отчёты" => ActionGlyph.Info,
         "Свернуть раздел" => ActionGlyph.Collapse,
         _ => null
     };
