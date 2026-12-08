@@ -38,6 +38,7 @@ internal sealed partial class OscReceiverPage
         ]);
     private WorkspaceSection CurrentSection { get; set; }
     private Grid dashboardContent = null!;
+    private UiAdaptiveGrid? dashboardDiagnostics;
     private ContentView dashboardClientSlot = null!;
     private View[] workspacePages = [];
 
@@ -119,7 +120,7 @@ internal sealed partial class OscReceiverPage
         var diagnosticsToggle = MakeButton("IP и диагностика");
         var reload = MakeButton("Обновить IP");
         reload.Clicked += (_, _) => ShowAddresses();
-        var summaries = Ui.Cards(2);
+        var summaries = dashboardDiagnostics = Ui.Cards(2);
         summaries.SetCards([
             Card(new VerticalStackLayout
             {
@@ -189,6 +190,7 @@ internal sealed partial class OscReceiverPage
         diagnosticsToggle.Clicked += async (_, _) =>
         {
             summaries.IsVisible = !summaries.IsVisible;
+            if (summaries.IsVisible) Refresh();
             diagnosticsToggle.Text = summaries.IsVisible ? "Скрыть диагностику" : "IP и диагностика";
             UpdateCardHeight();
             if (summaries.IsVisible && content.ScrollY > 0)

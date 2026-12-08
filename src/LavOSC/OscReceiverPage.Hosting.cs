@@ -20,14 +20,14 @@ namespace Laveyana.LavOSC;
 
 internal sealed partial class OscReceiverPage
 {
-    private sealed record Route(WorkspaceSection Section, ModuleEntry? Module = null, OscClientEntry? Client = null);
-    private static readonly UiPageKey<Route> PageKey = new("lavosc.section");
+    private static readonly UiPageKey<WorkspaceSection> PageKey = new("lavosc.section");
     private UiWorkspaceWindow? uiWorkspace;
     private UiNavigationService? navigation;
     private UiNotificationHost? notifications;
     private UiWindowsChrome? chrome;
     private UiWindowsInputAdapter? nativeInput;
-    private IUiPageVisualActivity? visualRefresh;
+    private UiPageLifecyclePresenter? pageLifecycle;
+    private long navigationRequest;
     private long presentedRevision = -1;
     private readonly Dictionary<WorkspaceSection, Button> headerButtons = [];
 
@@ -59,11 +59,41 @@ internal sealed partial class OscReceiverPage
         var animations = workspace.UseAnimations(UiWindowsFrameLoop.Start);
         animations.SetReducedMotion(!UiWindowsFrameLoop.SystemAnimationsEnabled);
         var input = new UiInputRouter(dispatcher);
-        var presenter = new UiWorkspaceNavigationPresenter(workspace, outlet, dispatcher,
-            entry => new(workspacePages[(int)entry.Page.Get(PageKey).Section]));
-        var home = PageKey.At(new(WorkspaceSection.Dashboard));
+        // One address per section. The window owns the four existing section views;
+        // each page scope owns its visual subscription, not the shared OSC state.
+        var definitions = WorkspaceTabs.ToDictionary(tab => tab.Section, tab =>
+            new UiPageDefinition(page =>
+            {
+                int fps = tab.Section switch
+                {
+                    WorkspaceSection.Clients => 2,
+                    WorkspaceSection.Settings => 4,
+                    _ => 20
+                };
+                page.TrackVisual(animations.TrackFrames(_ =>
+                {
+                    if (!closed && ReferenceEquals(activeSection, workspacePages[(int)tab.Section]))
+                        Refresh();
+                }, framesPerSecond: fps, visible: false));
+                return new UiNavigationView(workspacePages[(int)tab.Section]);
+            })
+            {
+                OwnsView = false,
+                BindsViewModel = false,
+                Retention = new()
+                {
+                    State = UiPageRetention.Transient,
+                    ViewModel = UiPageRetention.Transient,
+                    View = UiPageRetention.Transient
+                }
+            });
+        var presenter = new UiPageLifecyclePresenter(workspace, outlet, dispatcher,
+            address => definitions[address.Get(PageKey)], visibility: animations.Visibility);
+        pageLifecycle = presenter;
+        var home = PageKey.At(WorkspaceSection.Dashboard);
         var service = workspace.UseNavigation(new UiNavigationScope(presenter,
-            new() { StartPage = home, HomePage = home, Mode = UiNavigationMode.History }), input);
+            new() { StartPage = home, HomePage = home, Mode = UiNavigationMode.History,
+                Reuse = UiNavigationReuse.SingleInScope }), input);
         navigation = service;
         workspace.UseOverlays();
         notifications = workspace.UseNotifications();
@@ -116,7 +146,6 @@ internal sealed partial class OscReceiverPage
                     workspace.Root.Margin = new Thickness(0, chrome.ContentInset, 0, 0);
                 }
                 nativeInput = UiWindowsInputAdapter.Attach(window, input);
-                visualRefresh = animations.TrackFrames(_ => { if (!closed) Refresh(); }, framesPerSecond: 20);
                 var outcome = await service.Root.StartAsync();
                 PresentCommitted(outcome.Snapshot);
                 ReportNavigationFailure(outcome);
@@ -140,7 +169,7 @@ internal sealed partial class OscReceiverPage
                 {
                     nativeInput?.Dispose();
                     chrome?.Dispose();
-                    visualRefresh?.Dispose();
+                    navigation?.RequestStop();
                     try
                     {
                         if (vJoyJobs is not null)
@@ -169,8 +198,20 @@ internal sealed partial class OscReceiverPage
         if (closed || navigation is null) return;
         try
         {
-            var outcome = await navigation.Root.NavigateAsync(PageKey.At(new(section, module, client)));
+            long request = ++navigationRequest;
+            var outcome = await navigation.Root.NavigateAsync(PageKey.At(section));
             PresentCommitted(outcome.Snapshot);
+            // Selection within a section is not a second page identity. Only the
+            // latest successful request may apply its optional target selection.
+            if (!closed && request == navigationRequest &&
+                (outcome.Status is UiNavigationStatus.Applied or UiNavigationStatus.Unchanged) &&
+                outcome.Snapshot.Revision == navigation.Root.Snapshot.Revision &&
+                outcome.Snapshot.Current?.Page.Get(PageKey) == section &&
+                (module is not null || client is not null))
+            {
+                ActivateSection(section, module, client);
+                Refresh();
+            }
             ReportNavigationFailure(outcome);
         }
         catch (Exception failure)
@@ -185,13 +226,14 @@ internal sealed partial class OscReceiverPage
         if (closed || navigation is null || snapshot.Revision <= presentedRevision ||
             snapshot.Revision != navigation.Root.Snapshot.Revision || snapshot.Current is null)
             return;
-        var route = snapshot.Current.Page.Get(PageKey);
-        ActivateSection(route.Section, route.Module, route.Client);
+        var selected = snapshot.Current.Page.Get(PageKey);
+        ActivateSection(selected, null, null);
         presentedRevision = snapshot.Revision;
-        chrome?.SetActiveTab((int)route.Section);
+        chrome?.SetActiveTab((int)selected);
         foreach (var (section, button) in headerButtons)
             button.SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(
-                section == route.Section ? UiColorRole.Selected : UiColorRole.Button));
+                section == selected ? UiColorRole.Selected : UiColorRole.Button));
+        Refresh();
     }
 
     private void ReportNavigationFailure(UiNavigationOutcome outcome)

@@ -349,12 +349,9 @@ internal sealed partial class OscReceiverPage
         feedbackDelivery = new(clientTraffic.Sent);
         clientTimer = Dispatcher.CreateTimer();
         clientTimer.Interval = TimeSpan.FromMilliseconds(500);
-        clientTimer.Tick += (_, _) =>
-        {
-            SyncClients();
-            RefreshFeedbackStatus();
-            RefreshClientTraffic();
-        };
+        // Client synchronization also drives access policy persistence and OSC
+        // feedback routing. It must not depend on the Clients page being visible.
+        clientTimer.Tick += (_, _) => SyncClients();
         clientTimer.Start();
     }
 

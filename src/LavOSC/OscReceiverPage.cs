@@ -239,23 +239,71 @@ internal sealed partial class OscReceiverPage : ContentPage
 
     private void Refresh()
     {
-        WheelSnapshot? snapshot = session?.Snapshot();
-        PedalSnapshot? pedalSnapshot = pedals?.Snapshot();
-        bool receiving = snapshot?.Fresh == true;
-        bool calibrated = snapshot?.Calibrated == true;
-        bool active = snapshot?.OutputActive == true;
-        bool pedalsActive = pedalSnapshot?.OutputActive == true;
-        if (rateClock.Elapsed.TotalSeconds >= 1)
+        if (closed || activeSection is null || pageLifecycle?.ActivePage?.IsRendering != true)
+            return;
+
+        if (CurrentSection == WorkspaceSection.Clients)
         {
-            long count = snapshot?.Samples ?? 0;
-            frequency = (count - previousCount) / rateClock.Elapsed.TotalSeconds;
-            previousCount = count;
-            rateClock.Restart();
+            RefreshFeedbackStatus();
+            RefreshClientTraffic();
+            return;
         }
 
-        var input = receiver?.Snapshot();
-        var routing = router.Snapshot();
-        networkStatus.Text = error ?? (input switch
+        WheelSnapshot? snapshot = session?.Snapshot();
+        PedalSnapshot? pedalSnapshot = pedals?.Snapshot();
+        bool active = snapshot?.OutputActive == true;
+        bool pedalsActive = pedalSnapshot?.OutputActive == true;
+        if (CurrentSection == WorkspaceSection.Settings)
+        {
+            var input = receiver?.Snapshot();
+            RefreshNetworkStatus(settingsNetworkStatus, input);
+            port.IsEnabled = input?.Listening != true;
+            device.IsEnabled = !active && !pedalsActive && !working;
+            dllPath.IsEnabled = device.IsEnabled;
+            prepare.IsEnabled = !working && GetInactiveOutputAxes(active, pedalsActive) != VJoyAxes.None;
+            settingsListen.Text = input?.Listening == true ? "Остановить приём" : "Начать приём";
+            return;
+        }
+
+        bool wheelVisible = CurrentSection == WorkspaceSection.Dashboard
+            ? wheelSlot is not null
+            : ReferenceEquals(moduleList.SelectedItem, wheelModule);
+        bool pedalsVisible = CurrentSection == WorkspaceSection.Dashboard
+            ? pedalsSlot is not null
+            : ReferenceEquals(moduleList.SelectedItem, pedalsModule);
+
+        if (CurrentSection == WorkspaceSection.Dashboard)
+        {
+            var input = receiver?.Snapshot();
+            listen.Text = input?.Listening == true ? "Остановить приём" : "Начать приём";
+            UpdateDashboardStatus(input, active, pedalsActive);
+            if (dashboardDiagnostics?.IsVisible == true)
+            {
+                RefreshNetworkStatus(networkStatus, input);
+                var routing = router.Snapshot();
+                routingStatus.IsVisible = input?.Listening == true;
+                routingStatus.TextColor = routing.DroppedDeliveries > 0 || routing.HandlerErrors > 0 ? Warning : Muted;
+                routingStatus.Text = $"Макс. приём → обработчик: {routing.PeakQueueDelay.TotalMilliseconds:F1} мс · vJoy: {VJoyOutput.PeakWriteTime.TotalMilliseconds:F1} мс\n" +
+                    $"Заменено старых значений: {routing.SupersededDeliveries:N0} · Пропущено: {routing.DroppedDeliveries:N0} · Ошибок: {routing.HandlerErrors:N0}" +
+                    (routing.LastHandlerError is { } handlerError ? $"\n{handlerError}" : "");
+                vJoyStatus.Text = vJoyError ?? vJoyMessage ?? "Ожидание настройки";
+                vJoyStatus.TextColor = vJoyError is not null ? Warning : active || pedalsActive ? Accent : Muted;
+                vJoyLibrary.Text = vJoyScan?.DllPath ?? "";
+                vJoyLibrary.IsVisible = vJoyScan is not null;
+                vJoyDevices.Text = DescribeDevices(vJoyScan, active, pedalsActive);
+                vJoyDevices.IsVisible = vJoyScan?.DriverEnabled == true;
+            }
+        }
+
+        if (wheelVisible)
+            RefreshWheel(snapshot);
+        if (pedalsVisible)
+            RefreshPedals(pedalSnapshot);
+    }
+
+    private void RefreshNetworkStatus(Label statusLabel, OscReceiverSnapshot? input)
+    {
+        statusLabel.Text = error ?? (input switch
         {
             { Error: { } failure } => $"Приём UDP остановлен · {failure}",
             { Listening: true, LastSender: { } sender } =>
@@ -265,27 +313,28 @@ internal sealed partial class OscReceiverPage : ContentPage
             { Listening: true } => $"UDP {input.Port} · пакеты OSC не получены",
             _ => "Приём OSC отключён"
         });
-        networkStatus.TextColor = error is not null || input?.Error is not null ? Warning
+        statusLabel.TextColor = error is not null || input?.Error is not null ? Warning
             : input?.LastSender is not null ? Accent : Muted;
-        settingsNetworkStatus.Text = networkStatus.Text;
-        settingsNetworkStatus.TextColor = networkStatus.TextColor;
-        routingStatus.IsVisible = input?.Listening == true;
-        routingStatus.TextColor = routing.DroppedDeliveries > 0 || routing.HandlerErrors > 0 ? Warning : Muted;
-        routingStatus.Text = $"Макс. приём → обработчик: {routing.PeakQueueDelay.TotalMilliseconds:F1} мс · vJoy: {VJoyOutput.PeakWriteTime.TotalMilliseconds:F1} мс\n" +
-            $"Заменено старых значений: {routing.SupersededDeliveries:N0} · Пропущено: {routing.DroppedDeliveries:N0} · Ошибок: {routing.HandlerErrors:N0}" +
-            (routing.LastHandlerError is { } handlerError ? $"\n{handlerError}" : "");
+    }
+
+    private void RefreshWheel(WheelSnapshot? snapshot)
+    {
+        bool receiving = snapshot?.Fresh == true;
+        bool calibrated = snapshot?.Calibrated == true;
+        bool active = snapshot?.OutputActive == true;
+        if (rateClock.Elapsed.TotalSeconds >= 1)
+        {
+            long count = snapshot?.Samples ?? 0;
+            frequency = (count - previousCount) / rateClock.Elapsed.TotalSeconds;
+            previousCount = count;
+            rateClock.Restart();
+        }
         sampleStatus.IsVisible = wheelModule.IsEnabled;
         sampleStatus.Text = receiving
             ? $"/accxyz · {snapshot!.Sender} · ≈ {frequency:F0} Гц"
             : "Нет сигнала /accxyz";
         if (snapshot is { RejectedSensorSamples: > 0 } sensor)
             sampleStatus.Text += $" · Отклонено: {sensor.RejectedSensorSamples:N0}";
-        vJoyStatus.Text = vJoyError ?? vJoyMessage ?? "Ожидание настройки";
-        vJoyStatus.TextColor = vJoyError is not null ? Warning : active || pedalsActive ? Accent : Muted;
-        vJoyLibrary.Text = vJoyScan?.DllPath ?? "";
-        vJoyLibrary.IsVisible = vJoyScan is not null;
-        vJoyDevices.Text = DescribeDevices(vJoyScan, active, pedalsActive);
-        vJoyDevices.IsVisible = vJoyScan?.DriverEnabled == true;
         angle.Text = snapshot?.Angle is { } value ? $"{value:+0.0;-0.0;0.0}°" : "—°";
         axisValue.Text = calibrated && receiving ? $"{snapshot!.Position * 100:+0;-0;0}%" : "—%";
         sensorValues.Text = receiving ? $"X {snapshot!.X:F2}     Y {snapshot.Y:F2}     Z {snapshot.Z:F2}" : "X —     Y —     Z —";
@@ -301,15 +350,7 @@ internal sealed partial class OscReceiverPage : ContentPage
             gauge.Active = active;
             gaugeView.Invalidate();
         }
-        port.IsEnabled = input?.Listening != true;
-        device.IsEnabled = !active && !pedalsActive && !working;
-        dllPath.IsEnabled = device.IsEnabled;
-        prepare.IsEnabled = !working && GetInactiveOutputAxes(active, pedalsActive) != VJoyAxes.None;
-        listen.Text = input?.Listening == true ? "Остановить приём" : "Начать приём";
-        settingsListen.Text = listen.Text;
-        UpdateDashboardStatus(input, active, pedalsActive);
         calibrate.IsEnabled = receiving;
-        RefreshPedals(pedalSnapshot);
     }
 
     private void ShowAddresses()
