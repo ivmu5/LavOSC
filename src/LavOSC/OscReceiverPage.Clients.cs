@@ -15,7 +15,6 @@ namespace Laveyana.LavOSC;
 internal sealed partial class OscReceiverPage
 {
     private const string ClientsKey = "OscClientAccess";
-    private const string LegacyClientsKey = "OscFeedbackClients";
     private readonly ClientAccessPolicy clientAccess = new();
     private readonly UiObservableCollection<OscClientEntry> clients = new();
     private readonly Dictionary<string, OscClientEntry> clientsByAddress = new(StringComparer.Ordinal);
@@ -302,11 +301,6 @@ internal sealed partial class OscReceiverPage
         try
         {
             saved = JsonSerializer.Deserialize<ClientAccessSettings>(Preferences.Default.Get(ClientsKey, "null"));
-            if (saved is null)
-            {
-                var old = JsonSerializer.Deserialize<ClientAccessRule[]>(Preferences.Default.Get(LegacyClientsKey, "[]")) ?? [];
-                saved = new(ClientAccessMode.Blacklist, false, old);
-            }
         }
         catch (JsonException)
         {
@@ -342,9 +336,17 @@ internal sealed partial class OscReceiverPage
         if (additions.Count != 0)
             clients.AddRange(additions);
 
-        Preferences.Default.Set(ClientsKey, JsonSerializer.Serialize(state));
-        syncedClientVersion = version;
+        // Apply current routing even if preferences cannot be written.
         ConfigureFeedback();
+        try
+        {
+            Preferences.Default.Set(ClientsKey, JsonSerializer.Serialize(state));
+            syncedClientVersion = version;
+        }
+        catch (Exception failure)
+        {
+            System.Diagnostics.Debug.WriteLine(failure);
+        }
     }
 
     private void StartClientMonitoring()

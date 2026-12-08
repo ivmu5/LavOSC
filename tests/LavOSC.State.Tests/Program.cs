@@ -1,4 +1,7 @@
 using Laveyana.LavOSC;
+using Laveyana.Maui.UI.Core;
+using Laveyana.Maui.UI.Resources;
+using Laveyana.Maui.UI.Scheduling;
 using Laveyana.Maui.UI.State;
 using Laveyana.Maui.UI.State.Collections;
 
@@ -47,6 +50,38 @@ module.SetPinned(false);
 view.Refresh();
 Require(view.Count == 0, "unpinned module remained in projection");
 Console.WriteLine("LavOSC observable state checks passed.");
+CheckJobLifetime().GetAwaiter().GetResult();
+Console.WriteLine("LavOSC job lifetime checks passed.");
+
+static async Task CheckJobLifetime()
+{
+    var key = new UiKey<UiResourceGroup>("vjoy-test");
+    using var coordinator = new UiResourceCoordinator(new UiResourceProfile(new(1, 1, 1)));
+    await using var scheduler = new UiJobScheduler(coordinator, capacity: 4);
+    await using var group = scheduler.CreateGroup(key);
+    var options = new UiJobOptions(new(key, MinimumCpu: 1, PreferredCpu: 1,
+        MaximumCpu: 1, Reads: 1, Writes: 1), UiJobExecution.Serial);
+    var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var released = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+    var first = group.Submit<int>(options, async context =>
+    {
+        started.TrySetResult();
+        try { await Task.Delay(Timeout.InfiniteTimeSpan, context.Stopping); }
+        finally { released.TrySetResult(); }
+        return 1;
+    });
+    await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    var second = group.Submit<int>(options, context =>
+    {
+        Require(released.Task.IsCompleted, "serial job acquired before predecessor cleanup");
+        return ValueTask.FromResult(2);
+    });
+    first.RequestCancellation();
+    var cancelled = await first.WaitAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+    Require(cancelled.Status == UiResultStatus.Cancelled, "cancelled job reported success");
+    var completed = await second.WaitAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+    Require(completed.TryGetValue(out int value) && value == 2, "resource lease not reused");
+}
 
 static void Require(bool condition, string message)
 {

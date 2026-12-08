@@ -15,6 +15,17 @@ internal sealed partial class OscReceiverPage
     private UiJobNotificationAdapter? jobCards;
     private Task activePreparation = Task.CompletedTask;
     private long preparationGeneration;
+    private UiJobHandle<VJoyPreparation>? preparationJob;
+    private VJoyAxes armedPreparation;
+
+    private void CancelArmedPreparation(VJoyAxes axes)
+    {
+        if ((armedPreparation & axes) != 0)
+        {
+            ++preparationGeneration;
+            preparationJob?.RequestCancellation();
+        }
+    }
 
     private VJoyAxes GetInactiveOutputAxes() => GetInactiveOutputAxes(
         session?.Snapshot().OutputActive == true, pedals?.Snapshot().OutputActive == true);
@@ -79,6 +90,7 @@ internal sealed partial class OscReceiverPage
             AllowDriverRecovery: allowSystemChanges);
 
         working = true;
+        armedPreparation = arm ? axes : VJoyAxes.None;
         vJoyError = null;
         vJoyMessage = "Поиск установленного vJoy…";
         Refresh();
@@ -103,7 +115,7 @@ internal sealed partial class OscReceiverPage
             var request = new UiResourceRequest(VJoyWork, MinimumCpu: 1, PreferredCpu: 1,
                 MaximumCpu: 1, Reads: 1, Writes: 1, Priority: UiResourcePriority.AboveNormal)
                 { WaitForProfileChanges = false };
-            job = jobs.Submit<VJoyPreparation>(new UiJobOptions(request, UiJobExecution.Serial), async context =>
+            preparationJob = job = jobs.Submit<VJoyPreparation>(new UiJobOptions(request, UiJobExecution.Serial), async context =>
             {
                 await context.CheckpointAsync();
                 var prepared = await VJoySetup.PrepareAsync(options, progress, context.Stopping).ConfigureAwait(false);
@@ -131,7 +143,7 @@ internal sealed partial class OscReceiverPage
             // Do not cancel the wait independently: a late native acquisition must
             // always be observed and cleaned up before this operation is released.
             var result = await job.WaitAsync();
-            if (closed)
+            if (closed || generation != preparationGeneration)
                 return;
             if (result.Status == UiResultStatus.Cancelled)
             {
@@ -189,7 +201,7 @@ internal sealed partial class OscReceiverPage
         }
         catch (Exception exception)
         {
-            if (closed) return;
+            if (closed || generation != preparationGeneration) return;
             vJoyError = exception.Message;
             if (arm && SessionIsCurrent())
                 (axes == VJoyAxes.X ? wheelModule : pedalsModule).SetError(exception.Message);
@@ -203,6 +215,8 @@ internal sealed partial class OscReceiverPage
             try { pending?.Dispose(); }
             finally
             {
+                preparationJob = null;
+                armedPreparation = VJoyAxes.None;
                 working = false;
                 if (!closed) Refresh();
             }
@@ -211,6 +225,8 @@ internal sealed partial class OscReceiverPage
 
     private void ClearPreparedDevice()
     {
+        ++preparationGeneration;
+        preparationJob?.RequestCancellation();
         preparedDeviceId = null;
         vJoyError = null;
         vJoyMessage = null;

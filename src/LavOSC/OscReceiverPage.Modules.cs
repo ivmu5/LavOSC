@@ -89,6 +89,7 @@ internal sealed partial class OscReceiverPage
 
     private void DetachPedals()
     {
+        CancelArmedPreparation(VJoyAxes.Pedals);
         pedalRegistration?.Dispose();
         pedalRegistration = null;
         pedals?.Dispose();
@@ -211,6 +212,10 @@ internal sealed partial class OscReceiverPage
     private void CloseExtensionModules()
     {
         foreach (ModuleEntry entry in moduleEntries)
-            entry.Registration?.Dispose();
+        {
+            var registration = entry.Registration;
+            entry.Registration = null;
+            CleanupStep(() => registration?.Dispose());
+        }
     }
 }

@@ -65,8 +65,16 @@ internal sealed partial class OscReceiverPage
     private void ApplyPendingAppearance()
     {
         if (pendingAppearance is not { } settings || themeManager is null) return;
-        pendingAppearance = null;
-        themeManager.Apply(settings);
+        try
+        {
+            themeManager.Apply(settings);
+            pendingAppearance = null;
+        }
+        catch (Exception failure)
+        {
+            Debug.WriteLine(failure);
+            if (!closed) notifications?.ShowNotification("Оформление", "Не удалось применить тему.");
+        }
     }
 
     private void SaveAppearance()
@@ -75,6 +83,7 @@ internal sealed partial class OscReceiverPage
         try
         {
             ApplyPendingAppearance();
+            if (pendingAppearance is not null) return;
             UiThemePreferences.Save(themeManager.Settings, AppearancePrefix);
             appearanceDirty = false;
         }
