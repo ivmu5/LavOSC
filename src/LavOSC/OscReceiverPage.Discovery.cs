@@ -22,7 +22,7 @@ internal sealed partial class OscReceiverPage
     private async Task UpdateAdvertisementAsync(Task previous, int version, int? port)
     {
         try { await previous; }
-        catch (Exception failure) { System.Diagnostics.Debug.WriteLine(failure); }
+        catch (Exception failure) { reports.Failure("osc", "discovery.previous-failed", failure); System.Diagnostics.Debug.WriteLine(failure); }
         if (version != advertisementVersion)
             return;
 
@@ -49,6 +49,7 @@ internal sealed partial class OscReceiverPage
         catch (Exception exception) when (exception is Win32Exception or InvalidOperationException or
             DllNotFoundException or EntryPointNotFoundException)
         {
+            reports.Failure("osc", "discovery.failed", exception);
             if (version == advertisementVersion && !closed)
             {
                 discoveryStatus.IsVisible = port.HasValue;

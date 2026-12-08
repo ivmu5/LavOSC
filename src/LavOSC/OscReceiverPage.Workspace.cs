@@ -218,7 +218,7 @@ internal sealed partial class OscReceiverPage
         return metric;
     }
 
-    private enum SettingsCategory { Receiver, Output, Clients, Appearance }
+    private enum SettingsCategory { Receiver, Output, Clients, Appearance, Reports }
 
     private View MakeSettings()
     {
@@ -230,7 +230,7 @@ internal sealed partial class OscReceiverPage
                 MinimumPaneWidth = 500,
                 PaneWidth = 166,
                 MaximumExpandedSections = 1,
-                RetainedSectionCount = 4,
+                RetainedSectionCount = 5,
                 OpenFirstSection = true,
                 CollapseText = "Свернуть раздел",
                 ExpandedText = "Развёрнут",
@@ -243,6 +243,8 @@ internal sealed partial class OscReceiverPage
         panel.Section(SettingsCategory.Clients, "Доступ клиентов", MakeClientSettingsLink);
         panel.NavigationItem(SettingsGroup("Интерфейс"));
         panel.Section(SettingsCategory.Appearance, "Оформление", MakeAppearanceSection);
+        panel.NavigationItem(SettingsGroup("Обслуживание"));
+        panel.Section(SettingsCategory.Reports, "Отчёты", MakeReportSettings, preferRetention: true);
         panel.SectionOpenFailed += (_, _) =>
             notifications?.ShowNotification("Настройки", "Не удалось открыть раздел настроек.");
         var version = Caption($"LavOSC {typeof(OscReceiverPage).Assembly.GetName().Version}");

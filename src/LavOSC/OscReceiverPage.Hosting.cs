@@ -199,7 +199,7 @@ internal sealed partial class OscReceiverPage
                         finally
                         {
                             try { await advertisementUpdate.WaitAsync(TimeSpan.FromSeconds(2)); }
-                            catch (Exception failure) { Debug.WriteLine(failure); }
+                            catch (Exception failure) { reports.Failure("system", "cleanup.failed", failure); Debug.WriteLine(failure); }
                             finally { await workspace.DisposeAsync(); }
                         }
                     }
@@ -214,7 +214,7 @@ internal sealed partial class OscReceiverPage
         };
     }
 
-    private static void CleanupStep(Action action)
+    private void CleanupStep(Action action)
     {
         try { action(); }
         catch (Exception failure) { Debug.WriteLine(failure); }
@@ -235,6 +235,7 @@ internal sealed partial class OscReceiverPage
         }
         catch (Exception failure)
         {
+            reports.Failure("ui", "navigation.failed", failure);
             Debug.WriteLine(failure);
             if (!closed) notifications?.ShowNotification("Ошибка навигации", failure.Message);
         }
@@ -252,6 +253,7 @@ internal sealed partial class OscReceiverPage
         }
         catch (Exception failure)
         {
+            reports.Failure("ui", "navigation.failed", failure);
             Debug.WriteLine(failure);
             if (!closed) notifications?.ShowNotification("Ошибка навигации", failure.Message);
         }
@@ -270,6 +272,7 @@ internal sealed partial class OscReceiverPage
             ? clientsByAddress.GetValueOrDefault(route.Item) : null;
         ActivateSection(route.Section, module, client);
         presentedRevision = snapshot.Revision;
+        reports.Record("ui", "page." + route.Section);
         UpdatePageTitle(route.Section, module, client);
         UpdateRails();
         Refresh();
