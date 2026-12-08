@@ -1,5 +1,7 @@
 using Laveyana.LavOSC;
 using Laveyana.Maui.UI.Core;
+using Laveyana.Maui.UI.Layout;
+using Laveyana.Maui.UI.Navigation;
 using Laveyana.Maui.UI.Resources;
 using Laveyana.Maui.UI.Scheduling;
 using Laveyana.Maui.UI.State;
@@ -52,6 +54,30 @@ Require(view.Count == 0, "unpinned module remained in projection");
 Console.WriteLine("LavOSC observable state checks passed.");
 CheckJobLifetime().GetAwaiter().GetResult();
 Console.WriteLine("LavOSC job lifetime checks passed.");
+CheckWorkspace();
+Console.WriteLine("LavOSC route and workspace geometry checks passed.");
+
+static void CheckWorkspace()
+{
+    var route = new UiPageKey<PageRoute>("lavosc.section");
+    var wheel = route.At(new(WorkspaceSection.ModuleDetails, "wheel"));
+    Require(wheel.Equals(route.At(new(WorkspaceSection.ModuleDetails, "wheel"))), "module identity is unstable");
+    Require(!wheel.Equals(route.At(new(WorkspaceSection.ModuleDetails, "pedals"))), "distinct modules share a route");
+    Require(!wheel.Equals(route.At(new(WorkspaceSection.ClientDetails, "wheel"))), "different section types share a route");
+
+    UiWorkspaceLayout Measure(double width, bool allowRails = true) => UiWorkspaceLayout.Measure(width,
+        OscWorkspaceDimensions.Center, OscWorkspaceDimensions.MinimumRail, OscWorkspaceDimensions.MaximumRail,
+        OscWorkspaceDimensions.Auxiliary, OscWorkspaceDimensions.Gap, allowRails);
+    var compact = Measure(1135);
+    Require(!compact.HasRails && !compact.HasAuxiliary && compact.ContentWidth == 720, "compact boundary");
+    var medium = Measure(1136);
+    Require(medium.HasRails && !medium.HasAuxiliary && medium.RailWidth == 200, "context rail boundary");
+    Require(!Measure(1327).HasAuxiliary, "auxiliary rails admitted too early");
+    var wide = Measure(1328);
+    Require(wide.HasAuxiliary && wide.RailWidth == 200 && wide.ContentX == 304, "five-zone boundary");
+    Require(!Measure(1800, false).HasRails, "portrait policy");
+    Require(Measure(600).ContentWidth == 600, "small viewport center overflow");
+}
 
 static async Task CheckJobLifetime()
 {

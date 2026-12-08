@@ -33,34 +33,27 @@ internal sealed partial class OscReceiverPage
     private Grid MakeClientsView()
     {
         clientsList = MakeClientsList(compact: false);
-        var selectionPrompt = Card(Caption("Выбери клиента, чтобы настроить отправку OSC."));
-        var feedback = new ContentView { Content = selectionPrompt };
-        trafficHistory.FontFamily = "Consolas";
-        trafficHistory.FontSize = 13;
-        var statistics = Card(new VerticalStackLayout
-        {
-            Spacing = 12,
-            Children = { Row(activeClient, trafficCounts), Heading("Журнал OSC", 15), trafficHistory }
-        });
-        statistics.IsVisible = false;
         clientsList.SelectionChanged += (_, _) =>
         {
-            var client = clientsList.SelectedItem as OscClientEntry;
-            feedbackStatus = null;
-            feedback.Content = client is null ? selectionPrompt : MakeClientFeedback(client);
-            statistics.IsVisible = client is not null;
-            RefreshClientTraffic();
+            if (CurrentSection == WorkspaceSection.Clients && clientsList.SelectedItem is OscClientEntry client)
+            {
+                clientsList.SelectedItem = null;
+                openClient(client);
+            }
         };
-        var panes = MakeColumns();
-        var listPanel = Card(clientsList);
-        listPanel.SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(UiColorRole.Surface));
-        listPanel.Padding = new Thickness(10);
-        panes.Add(listPanel);
-        panes.Add(new ScrollView
+        clientRules = MakeClientAccessSettings();
+        return MakePage(Card(clientsList), WorkspaceSection.Clients, rightTitle: "Правила доступа");
+    }
+
+    private Grid MakeClientDetailsPage()
+    {
+        trafficHistory.FontFamily = "Consolas";
+        trafficHistory.FontSize = 13;
+        clientOptions = selectedClientOptions;
+        return MakePage(new ScrollView
         {
-            Content = new VerticalStackLayout { Spacing = 12, Children = { feedback, MakeClientAccessSettings(), statistics } }
-        }, 1);
-        return panes;
+            Content = Card(Ui.Stack(12, activeClient, trafficCounts, Heading("Журнал OSC", 15), trafficHistory))
+        }, WorkspaceSection.ClientDetails, rightTitle: "Настройки клиента");
     }
 
     private View MakeClientFeedback(OscClientEntry client)
@@ -108,8 +101,8 @@ internal sealed partial class OscReceiverPage
             Children =
             {
                 Heading($"Отправка OSC · {client.Address}", 18),
-                Row(Caption("Отправлять данные модулей"), toggle),
-                Row(Field("UDP-порт приёма клиента", port), save),
+                Caption("Отправлять данные модулей"), toggle,
+                Field("UDP-порт приёма клиента", port), save,
                 result, state, delivery
             }
         });
@@ -125,7 +118,7 @@ internal sealed partial class OscReceiverPage
             RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star) }
         };
         panel.SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(UiColorRole.Surface));
-        panel.Add(Row(Heading("Клиенты", 18), showAll));
+        panel.Add(Ui.Stack(6, Heading("Клиенты", 18), showAll));
         panel.Add(MakeClientsList(compact: true), 0, 1);
         return panel;
     }
@@ -201,8 +194,8 @@ internal sealed partial class OscReceiverPage
             {
                 Heading("Доступ к OSC", 19),
                 modes,
-                explanation, Row(Caption("Добавлять новые IP в чёрный список"), blockNew),
-                Row(address, add), warning
+                explanation, Caption("Добавлять новые IP в чёрный список"), blockNew,
+                address, add, warning
             }
         });
     }
@@ -386,7 +379,7 @@ internal sealed partial class OscReceiverPage
         if (feedbackStatus is null)
             return;
         var status = feedbackDelivery?.Snapshot();
-        feedbackStatus.IsVisible = clientsList.SelectedItem is OscClientEntry { Allowed: true, FeedbackEnabled: true } &&
+        feedbackStatus.IsVisible = displayedClient is OscClientEntry { Allowed: true, FeedbackEnabled: true } &&
             status is { Recipients: > 0 };
         feedbackStatus.TextColor = status?.Failure is not null ? Warning : Muted;
         feedbackStatus.Text = status?.Failure ?? (status?.HasSources == true
@@ -396,7 +389,7 @@ internal sealed partial class OscReceiverPage
 
     private void RefreshClientTraffic()
     {
-        if (clientsList.SelectedItem is not OscClientEntry client || activeSection != clientsView)
+        if (displayedClient is not OscClientEntry client || CurrentSection != WorkspaceSection.ClientDetails)
             return;
 
         var snapshot = clientTraffic.Snapshot(client.Address);

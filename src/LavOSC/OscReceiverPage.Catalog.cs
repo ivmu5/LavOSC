@@ -39,22 +39,6 @@ internal sealed partial class OscReceiverPage
     private Grid catalog = null!;
     private bool updatingModuleList;
 
-    private static Grid MakeColumns()
-    {
-        var left = new ColumnDefinition(new GridLength(320));
-        var columns = new Grid
-        {
-            ColumnSpacing = 16,
-            ColumnDefinitions = { left, new ColumnDefinition(GridLength.Star) }
-        };
-        columns.SizeChanged += (_, _) =>
-        {
-            if (columns.Width > 0)
-                left.Width = new GridLength(Math.Min(340, Math.Floor(columns.Width * .44)));
-        };
-        return columns;
-    }
-
     private Grid MakeCatalog()
     {
         filteredModules = new(moduleEntries, new()
@@ -68,58 +52,20 @@ internal sealed partial class OscReceiverPage
         moduleList.EmptyView = Caption("Модули не найдены.");
         moduleList.SelectionChanged += (_, _) =>
         {
-            if (!updatingModuleList && ReferenceEquals(activeSection, catalog))
-                ShowModuleDetails();
+            if (!updatingModuleList && CurrentSection == WorkspaceSection.Modules &&
+                moduleList.SelectedItem is ModuleEntry entry)
+            {
+                moduleList.SelectedItem = null;
+                openCatalogModule(entry);
+            }
         };
         moduleSearch.TextChanged += (_, _) => FilterModules();
         pinnedOnly.Toggled += (_, _) => FilterModules();
 
-        var listColumn = new Grid
-        {
-            RowSpacing = 9,
-            RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star) }
-        };
-        listColumn.Add(new VerticalStackLayout
-        {
-            Spacing = 7,
-            Children = { moduleSearch, Row(Caption("Только закреплённые"), pinnedOnly) }
-        });
-        listColumn.Add(moduleList, 0, 1);
-        var listWidth = new ColumnDefinition(264);
-        var referenceWidth = new ColumnDefinition(314);
-        var lowerRow = new RowDefinition(0);
-        var panes = new Grid
-        {
-            ColumnSpacing = 14,
-            ColumnDefinitions = { listWidth, new ColumnDefinition(GridLength.Star), referenceWidth },
-            RowDefinitions = { new RowDefinition(GridLength.Star), lowerRow }
-        };
-        var listPanel = Card(listColumn);
-        listPanel.SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(UiColorRole.Surface));
-        listPanel.Padding = new Thickness(10);
-        panes.Add(listPanel);
-        panes.Add(moduleDetailsScroll, 1);
-        panes.Add(oscReferenceScroll, 2);
-        bool wide = true;
-        panes.SizeChanged += (_, _) =>
-        {
-            if (panes.Width <= 0)
-                return;
-            bool next = panes.Width >= 850;
-            listWidth.Width = next ? Math.Clamp(Math.Floor(panes.Width * .27), 238, 290) : 236;
-            referenceWidth.Width = next ? Math.Clamp(Math.Floor(panes.Width * .32), 270, 338) : 0;
-            if (wide == next)
-                return;
-            wide = next;
-            panes.ColumnSpacing = 14;
-            panes.RowSpacing = next ? 0 : 12;
-            lowerRow.Height = next ? new GridLength(0) : GridLength.Star;
-            Grid.SetRowSpan(listPanel, next ? 1 : 2);
-            Grid.SetColumn(oscReferenceScroll, next ? 2 : 1);
-            Grid.SetRow(oscReferenceScroll, next ? 0 : 1);
-        };
+        moduleFilters = Ui.Stack(9, Heading("Фильтры", 16), moduleSearch,
+            Caption("Только закреплённые"), pinnedOnly);
         moduleDetailsScroll.Content = moduleDetails;
-        return panes;
+        return MakePage(Card(moduleList), WorkspaceSection.Modules, "Фильтры");
     }
 
     private View MakeCatalogRow()
@@ -211,8 +157,6 @@ internal sealed partial class OscReceiverPage
         if (!ReferenceEquals(activeSection, catalog) || updatingModuleList)
             return;
 
-        var selected = target ?? moduleList.SelectedItem as ModuleEntry;
-
         updatingModuleList = true;
         try
         {
@@ -226,15 +170,13 @@ internal sealed partial class OscReceiverPage
             filterPinned = pinnedOnly.IsToggled;
             var filtered = filteredModules!;
             filtered.Refresh();
-            moduleList.SelectedItem = selected is not null && filtered.Contains(selected) ? selected : filtered.FirstOrDefault();
+            moduleList.SelectedItem = null;
         }
         finally
         {
             updatingModuleList = false;
         }
-        ShowModuleDetails();
-        if (target is not null && ReferenceEquals(moduleList.SelectedItem, target))
-            moduleList.ScrollTo(target, position: ScrollToPosition.MakeVisible, animate: false);
+
     }
 
     private bool MatchesModule(ModuleEntry entry, string query, bool onlyPinned)
@@ -267,15 +209,18 @@ internal sealed partial class OscReceiverPage
         detailsSlot = null;
         moduleDetails.Children.Clear();
         oscReferenceScroll.Content = null;
-        if (moduleList.SelectedItem is not ModuleEntry entry)
+        if (displayedModule is not ModuleEntry entry)
+        {
+            moduleDetails.Children.Add(Caption("Модуль недоступен."));
             return;
+        }
 
         moduleDetails.Children.Add(MakeModuleSummary(entry));
         oscReferenceScroll.Content = MakeOscReference(entry);
         if (entry == wheelModule)
         {
             moduleDetails.Children.Add(Card(detailsSlot = new ContentView { Content = wheelBody }));
-            moduleDetails.Children.Add(wheelSettings);
+            selectedModuleActions.Content = wheelSettings;
         }
         else if (entry == pedalsModule)
         {

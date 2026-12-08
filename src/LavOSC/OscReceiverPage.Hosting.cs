@@ -20,39 +20,34 @@ namespace Laveyana.LavOSC;
 
 internal sealed partial class OscReceiverPage
 {
-    private static readonly UiPageKey<WorkspaceSection> PageKey = new("lavosc.section");
+    private static readonly UiPageKey<PageRoute> PageKey = new("lavosc.section");
     private UiWorkspaceWindow? uiWorkspace;
     private UiNavigationService? navigation;
     private UiNotificationHost? notifications;
     private UiWindowsChrome? chrome;
     private UiWindowsInputAdapter? nativeInput;
     private UiPageLifecyclePresenter? pageLifecycle;
-    private long navigationRequest;
     private bool shutdownStarted;
     private long presentedRevision = -1;
-    private readonly Dictionary<WorkspaceSection, Button> headerButtons = [];
+    private readonly Label fallbackTitle = Heading("", 16);
 
     internal void AttachWorkspace(Window window, UiScope applicationScope)
     {
         var outlet = new ContentView();
-        var header = new HorizontalStackLayout { Spacing = 6, Padding = new Thickness(12, 4) };
-        header.Children.Add(new Image { Source = "lavosc.png", WidthRequest = 36, HeightRequest = 36, Aspect = Aspect.AspectFit });
-        header.Children.Add(Ui.Text("LavOSC", bold: true));
-        foreach (var (section, title) in WorkspaceTabs)
-        {
-            var button = Ui.Button(title);
-            button.Clicked += (_, _) => Navigate(section);
-            header.Children.Add(button);
-            headerButtons.Add(section, button);
-        }
+        var header = MakeFallbackHeader();
         var dispatcher = new MauiUiDispatcher(window.Dispatcher);
         var definition = new UiWorkspaceBuilder()
             .View(UiWorkspaceSlots.Header, _ => header)
             .View(UiWorkspaceSlots.Content, _ => outlet)
-            .Fallback("desktop", profile => profile
-                .Grid([GridLength.Auto, GridLength.Star], [GridLength.Star])
-                .Place(new(UiWorkspaceSlots.Header))
-                .Place(new(UiWorkspaceSlots.Content, Row: 1)))
+            .View(UiWorkspaceSlots.Navigation, _ => leftRail)
+            .View(UiWorkspaceSlots.Actions, _ => rightRail)
+            .FiveZoneFallback("lavosc", new UiFiveZoneWorkspaceOptions
+            {
+                ContentWidth = OscWorkspaceDimensions.Center, MinimumRailWidth = OscWorkspaceDimensions.MinimumRail,
+                MaximumRailWidth = OscWorkspaceDimensions.MaximumRail,
+                AuxiliaryWidth = OscWorkspaceDimensions.Auxiliary, Gap = OscWorkspaceDimensions.Gap,
+                OverlayAuxiliaryWhenCompact = true
+            })
             .Build();
         var workspace = new UiWorkspaceFactory(definition)
             .AttachOwned(window, applicationScope.CreateChild(UiScopeKind.Window), dispatcher);
@@ -65,23 +60,24 @@ internal sealed partial class OscReceiverPage
         settingsPanel.UseAnimations(animations);
         animations.SetReducedMotion(!UiWindowsFrameLoop.SystemAnimationsEnabled);
         var input = new UiInputRouter(dispatcher);
-        // One address per section. The window owns the four existing section views;
-        // each page scope owns its visual subscription, not the shared OSC state.
-        var definitions = WorkspaceTabs.ToDictionary(tab => tab.Section, tab =>
+        // Each section has one window-owned view; item routes carry stable keys.
+        // Each page scope owns its visual subscription, not shared OSC state.
+        var definitions = Enum.GetValues<WorkspaceSection>().ToDictionary(section => section, section =>
             new UiPageDefinition(page =>
             {
-                int fps = tab.Section switch
+                int fps = section switch
                 {
-                    WorkspaceSection.Clients => 2,
+                    WorkspaceSection.Clients or WorkspaceSection.ClientDetails => 2,
+                    WorkspaceSection.Modules => 4,
                     WorkspaceSection.Settings => 4,
                     _ => 20
                 };
                 page.TrackVisual(animations.TrackFrames(_ =>
                 {
-                    if (!closed && ReferenceEquals(activeSection, workspacePages[(int)tab.Section]))
+                    if (!closed && ReferenceEquals(activeSection, workspacePages[(int)section]))
                         Refresh();
                 }, framesPerSecond: fps, visible: false));
-                return new UiNavigationView(workspacePages[(int)tab.Section]);
+                return new UiNavigationView(workspacePages[(int)section]);
             })
             {
                 OwnsView = false,
@@ -94,14 +90,15 @@ internal sealed partial class OscReceiverPage
                 }
             });
         var presenter = new UiPageLifecyclePresenter(workspace, outlet, dispatcher,
-            address => definitions[address.Get(PageKey)], visibility: animations.Visibility);
+            address => definitions[address.Get(PageKey).Section], visibility: animations.Visibility);
         pageLifecycle = presenter;
-        var home = PageKey.At(WorkspaceSection.Dashboard);
+        var home = PageKey.At(new PageRoute(WorkspaceSection.Dashboard));
         var service = workspace.UseNavigation(new UiNavigationScope(presenter,
             new() { StartPage = home, HomePage = home, Mode = UiNavigationMode.History,
                 Reuse = UiNavigationReuse.SingleInScope }), input);
         navigation = service;
-        workspace.UseOverlays();
+        railOverlayHost = workspace.UseOverlays();
+        workspace.LayoutChanged += OnWorkspaceLayoutChanged;
         notifications = workspace.UseNotifications();
         vJoyJobs = applicationScope.Services.GetRequiredService<UiJobScheduler>().CreateGroup(VJoyWork);
         jobCards = notifications.ObserveJobs(new()
@@ -142,14 +139,13 @@ internal sealed partial class OscReceiverPage
                     LogoUri = new Uri("ms-appx:///lavosc.png"),
                     LogoWidth = 38, LogoHeight = 38, CaptionOpacity = 255, InputRouter = input
                 };
-                foreach (var (section, title) in WorkspaceTabs)
-                    options.Tab(title, () => Navigate(section));
                 chrome = UiWindowsChrome.Attach(window, options);
                 if (chrome is not null)
                 {
                     header.IsVisible = false;
                     workspace.Root.Margin = new Thickness(0, chrome.ContentInset, 0, 0);
                     AttachCaptionReconciliation(window);
+                    AttachPageTitle(window, chrome.ContentInset);
                 }
                 ApplyAppearanceToWindow(window);
                 nativeInput = UiWindowsInputAdapter.Attach(window, input);
@@ -178,6 +174,9 @@ internal sealed partial class OscReceiverPage
                 try
                 {
                     CleanupStep(() => nativeInput?.Dispose());
+                    CleanupStep(CloseRailOverlay);
+                    workspace.LayoutChanged -= OnWorkspaceLayoutChanged;
+                    CleanupStep(DetachPageTitle);
                     CleanupStep(DetachCaptionReconciliation);
                     CleanupStep(() => chrome?.Dispose());
                     CleanupStep(() => navigation?.RequestStop());
@@ -220,20 +219,29 @@ internal sealed partial class OscReceiverPage
         if (closed || navigation is null) return;
         try
         {
-            long request = ++navigationRequest;
-            var outcome = await navigation.Root.NavigateAsync(PageKey.At(section));
+            CloseRailOverlay();
+            if (module is not null) section = WorkspaceSection.ModuleDetails;
+            if (client is not null) section = WorkspaceSection.ClientDetails;
+            var route = new PageRoute(section, module?.Name ?? client?.Address);
+            var outcome = await navigation.Root.NavigateAsync(PageKey.At(route));
             PresentCommitted(outcome.Snapshot);
-            // Selection within a section is not a second page identity. Only the
-            // latest successful request may apply its optional target selection.
-            if (!closed && request == navigationRequest &&
-                (outcome.Status is UiNavigationStatus.Applied or UiNavigationStatus.Unchanged) &&
-                outcome.Snapshot.Revision == navigation.Root.Snapshot.Revision &&
-                outcome.Snapshot.Current?.Page.Get(PageKey) == section &&
-                (module is not null || client is not null))
-            {
-                ActivateSection(section, module, client);
-                Refresh();
-            }
+            ReportNavigationFailure(outcome);
+        }
+        catch (Exception failure)
+        {
+            Debug.WriteLine(failure);
+            if (!closed) notifications?.ShowNotification("Ошибка навигации", failure.Message);
+        }
+    }
+
+    private async void NavigateBack()
+    {
+        if (closed || navigation is null) return;
+        try
+        {
+            CloseRailOverlay();
+            var outcome = await navigation.Root.BackAsync();
+            PresentCommitted(outcome.Snapshot);
             ReportNavigationFailure(outcome);
         }
         catch (Exception failure)
@@ -248,13 +256,16 @@ internal sealed partial class OscReceiverPage
         if (closed || navigation is null || snapshot.Revision <= presentedRevision ||
             snapshot.Revision != navigation.Root.Snapshot.Revision || snapshot.Current is null)
             return;
-        var selected = snapshot.Current.Page.Get(PageKey);
-        ActivateSection(selected, null, null);
+        var route = snapshot.Current.Page.Get(PageKey);
+        CloseRailOverlay();
+        var module = route.Section == WorkspaceSection.ModuleDetails
+            ? moduleEntries.FirstOrDefault(entry => entry.Name == route.Item) : null;
+        var client = route.Section == WorkspaceSection.ClientDetails && route.Item is not null
+            ? clientsByAddress.GetValueOrDefault(route.Item) : null;
+        ActivateSection(route.Section, module, client);
         presentedRevision = snapshot.Revision;
-        chrome?.SetActiveTab((int)selected);
-        foreach (var (section, button) in headerButtons)
-            button.SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(
-                section == selected ? UiColorRole.Selected : UiColorRole.Button));
+        UpdatePageTitle(route.Section, module, client);
+        UpdateRails();
         Refresh();
     }
 

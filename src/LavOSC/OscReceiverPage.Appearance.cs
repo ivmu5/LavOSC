@@ -115,6 +115,7 @@ internal sealed partial class OscReceiverPage
             };
 
         chrome?.ApplyTheme(manager.Current);
+        ApplyPageTitleTheme();
         gauge.Theme = manager.Current;
         if (gaugeView.Handler is not null) gaugeView.Invalidate();
         Refresh();

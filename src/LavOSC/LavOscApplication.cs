@@ -21,7 +21,7 @@ public sealed class LavOscApplication : Application
         var page = new OscReceiverPage(modules);
         var window = new Window(page)
         {
-            Title = "LavOSC", Width = 1120, Height = 790,
+            Title = "LavOSC", Width = 1280, Height = 790,
             MinimumWidth = 720, MinimumHeight = 520
         };
         var applicationScope = scopes.CreateApplication();

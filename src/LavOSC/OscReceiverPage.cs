@@ -241,7 +241,7 @@ internal sealed partial class OscReceiverPage : ContentPage
         if (closed || activeSection is null || pageLifecycle?.ActivePage?.IsRendering != true)
             return;
 
-        if (CurrentSection == WorkspaceSection.Clients)
+        if (CurrentSection is WorkspaceSection.Clients or WorkspaceSection.ClientDetails)
         {
             RefreshFeedbackStatus();
             RefreshClientTraffic();
@@ -266,10 +266,10 @@ internal sealed partial class OscReceiverPage : ContentPage
 
         bool wheelVisible = CurrentSection == WorkspaceSection.Dashboard
             ? wheelSlot is not null
-            : ReferenceEquals(moduleList.SelectedItem, wheelModule);
+            : ReferenceEquals(displayedModule, wheelModule);
         bool pedalsVisible = CurrentSection == WorkspaceSection.Dashboard
             ? pedalsSlot is not null
-            : ReferenceEquals(moduleList.SelectedItem, pedalsModule);
+            : ReferenceEquals(displayedModule, pedalsModule);
 
         if (CurrentSection == WorkspaceSection.Dashboard)
         {
