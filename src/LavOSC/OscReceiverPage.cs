@@ -160,6 +160,9 @@ internal sealed partial class OscReceiverPage : ContentPage
             lifetime.Dispose();
         StopListening();
         CloseExtensionModules();
+        moduleList.ItemsSource = null;
+        filteredModules?.Dispose();
+        filteredModules = null;
     }
 
     private void ToggleListening()

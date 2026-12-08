@@ -1,6 +1,6 @@
 using Laveyana.Maui.UI.Controls;
 using Laveyana.Maui.UI.Themes;
-using System.Collections.ObjectModel;
+using Laveyana.Maui.UI.State.Collections;
 using System.Net;
 using System.Text.Json;
 using Laveyana.LavOSC.Core;
@@ -17,7 +17,7 @@ internal sealed partial class OscReceiverPage
     private const string ClientsKey = "OscClientAccess";
     private const string LegacyClientsKey = "OscFeedbackClients";
     private readonly ClientAccessPolicy clientAccess = new();
-    private readonly ObservableCollection<OscClientEntry> clients = [];
+    private readonly UiObservableCollection<OscClientEntry> clients = new();
     private readonly Dictionary<string, OscClientEntry> clientsByAddress = new(StringComparer.Ordinal);
     private readonly ClientTrafficLog clientTraffic = new();
     private readonly Label activeClient = Heading("", 19);
@@ -320,6 +320,7 @@ internal sealed partial class OscReceiverPage
             return;
 
         var state = clientAccess.Snapshot();
+        var additions = new List<OscClientEntry>();
         foreach (var rule in state.Clients)
         {
             bool allowed = rule.IsAllowed(state.Mode);
@@ -331,9 +332,12 @@ internal sealed partial class OscReceiverPage
             {
                 var client = new OscClientEntry(rule, allowed);
                 clientsByAddress.Add(rule.Address, client);
-                clients.Add(client);
+                additions.Add(client);
             }
         }
+
+        if (additions.Count != 0)
+            clients.AddRange(additions);
 
         Preferences.Default.Set(ClientsKey, JsonSerializer.Serialize(state));
         syncedClientVersion = version;

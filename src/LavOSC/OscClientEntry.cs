@@ -1,39 +1,41 @@
-using System.ComponentModel;
+using Laveyana.Maui.UI.State;
 
 namespace Laveyana.LavOSC;
 
-internal sealed class OscClientEntry(ClientAccessRule rule, bool allowed) : INotifyPropertyChanged
+[ObservableObject]
+internal sealed partial class OscClientEntry
 {
-    public string Address { get; } = rule.Address;
-    public bool Allowed { get; private set; } = allowed;
-    public int FeedbackPort { get; private set; } = rule.FeedbackPort;
-    public bool FeedbackEnabled { get; private set; } = rule.FeedbackEnabled;
-    public string FeedbackState => FeedbackEnabled
+    public OscClientEntry(ClientAccessRule rule, bool allowed)
+    {
+        Address = rule.Address;
+        Update(rule, allowed);
+    }
+
+    public string Address { get; }
+    [Observable] public partial bool Allowed { get; private set; }
+    [Observable] public partial int FeedbackPort { get; private set; }
+    [Observable] public partial bool FeedbackEnabled { get; private set; }
+
+    [Computed(nameof(FormatFeedbackState), nameof(FeedbackEnabled), nameof(Allowed), nameof(FeedbackPort))]
+    public partial string FeedbackState { get; }
+    [Computed(nameof(FormatState), nameof(Allowed))]
+    public partial string State { get; }
+    [Computed(nameof(FormatAction), nameof(Allowed))]
+    public partial string Action { get; }
+
+    private string FormatFeedbackState() => FeedbackEnabled
         ? Allowed ? $"Отправка · UDP {FeedbackPort}" : "Отправка приостановлена"
         : "Отправка выключена";
-    public string State => Allowed ? "Доступ разрешён" : "Доступ закрыт";
-    public string Action => Allowed ? "Заблокировать" : "Разрешить";
-    public event PropertyChangedEventHandler? PropertyChanged;
+    private string FormatState() => Allowed ? "Доступ разрешён" : "Доступ закрыт";
+    private string FormatAction() => Allowed ? "Заблокировать" : "Разрешить";
 
     public void Update(ClientAccessRule settings, bool allowed)
     {
-        bool accessChanged = Allowed != allowed;
-        bool portChanged = FeedbackPort != settings.FeedbackPort;
-        bool enabledChanged = FeedbackEnabled != settings.FeedbackEnabled;
-        Allowed = allowed;
-        FeedbackPort = settings.FeedbackPort;
-        FeedbackEnabled = settings.FeedbackEnabled;
-        if (accessChanged)
+        using (this.BeginUpdate())
         {
-            PropertyChanged?.Invoke(this, new(nameof(Allowed)));
-            PropertyChanged?.Invoke(this, new(nameof(State)));
-            PropertyChanged?.Invoke(this, new(nameof(Action)));
+            Allowed = allowed;
+            FeedbackPort = settings.FeedbackPort;
+            FeedbackEnabled = settings.FeedbackEnabled;
         }
-        if (portChanged)
-            PropertyChanged?.Invoke(this, new(nameof(FeedbackPort)));
-        if (enabledChanged)
-            PropertyChanged?.Invoke(this, new(nameof(FeedbackEnabled)));
-        if (accessChanged || portChanged || enabledChanged)
-            PropertyChanged?.Invoke(this, new(nameof(FeedbackState)));
     }
 }
