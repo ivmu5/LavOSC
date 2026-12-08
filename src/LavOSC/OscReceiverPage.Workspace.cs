@@ -4,6 +4,7 @@ using Microsoft.Maui.Controls;
 using Microsoft.Maui.Storage;
 using Laveyana.Maui.UI.Controls;
 using Laveyana.Maui.UI.Layout;
+using Laveyana.Maui.UI.Settings;
 using Laveyana.Maui.UI.Themes;
 
 namespace Laveyana.LavOSC;
@@ -39,6 +40,7 @@ internal sealed partial class OscReceiverPage
     private WorkspaceSection CurrentSection { get; set; }
     private Grid dashboardContent = null!;
     private UiAdaptiveGrid? dashboardDiagnostics;
+    private UiSettingsPanel settingsPanel = null!;
     private ContentView dashboardClientSlot = null!;
     private View[] workspacePages = [];
 
@@ -149,7 +151,8 @@ internal sealed partial class OscReceiverPage
         var content = new ScrollView { Content = mainBody };
         var clientsPanel = MakeDashboardClients();
         dashboardClientSlot = new ContentView { Content = clientsPanel };
-        var sidebar = new Grid { BackgroundColor = ColorFor(UiColorRole.Surface), Children = { dashboardClientSlot } };
+        var sidebar = new Grid { Children = { dashboardClientSlot } };
+        sidebar.SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(UiColorRole.Surface));
         var right = new ColumnDefinition(280);
         var dashboard = new Grid
         {
@@ -233,8 +236,8 @@ internal sealed partial class OscReceiverPage
             _ => working ? "Подключение…" : vJoyScan?.DriverEnabled == true ? "Готов" : "Ожидание"
         };
         vJoyIndicator.Color = vJoyError is not null ? Warning : wheelActive || pedalsActive ? ColorFor(UiColorRole.Success) : Muted;
-        listen.BackgroundColor = listening ? ColorFor(UiColorRole.Button) : Accent;
-        listen.TextColor = listening ? Text : Canvas;
+        listen.BackgroundColor = ColorFor(listening ? UiColorRole.Button : UiColorRole.Primary);
+        listen.TextColor = ColorFor(listening ? UiColorRole.Text : UiColorRole.OnPrimary);
     }
 
     private static View Metric(string label, Label value) =>
@@ -262,12 +265,25 @@ internal sealed partial class OscReceiverPage
     private View MakeSettings()
     {
         settingsListen.Clicked += (_, _) => ToggleListening();
-        return Ui.Settings()
+        return settingsPanel = Ui.Settings()
+            .UseNavigation(new UiSettingsNavigationOptions
+            {
+                Mode = UiSettingsNavigationMode.Adaptive,
+                MinimumPaneWidth = 640,
+                PaneWidth = 180,
+                MaximumExpandedSections = 3,
+                RetainedSectionCount = 3,
+                OpenFirstSection = true,
+                CollapseText = "Свернуть раздел",
+                ExpandedText = "Развёрнут",
+                CollapsedText = "Свёрнут"
+            })
             .Section("Приём OSC", () => Ui.Stack(12,
                 Field("UDP-порт", port), settingsListen, settingsNetworkStatus))
             .Section("vJoy", () => Ui.Stack(12,
                 Ui.SettingRow("Автоматически подготавливать vJoy", autoSetup),
-                Field("Устройство vJoy", device), Field("Путь к vJoyInterface.dll", dllPath), prepare));
+                Field("Устройство vJoy", device), Field("Путь к vJoyInterface.dll", dllPath), prepare))
+            .Section("Оформление", MakeAppearanceSettings);
     }
 
     private void ShowPinnedModules()
@@ -294,7 +310,7 @@ internal sealed partial class OscReceiverPage
         var title = MakeButton(entry.Title);
         title.FontSize = 17;
         title.FontAttributes = FontAttributes.Bold;
-        title.TextColor = Text;
+        title.SetDynamicResource(Button.TextColorProperty, UiThemeManager.ColorKey(UiColorRole.Text));
         title.BackgroundColor = Colors.Transparent;
         title.Padding = new Thickness(0);
         title.HorizontalOptions = LayoutOptions.Start;
@@ -308,8 +324,8 @@ internal sealed partial class OscReceiverPage
         var state = MakeButton("");
         state.SetBinding(Button.TextProperty, nameof(ModuleEntry.State));
         state.SetBinding(IsEnabledProperty, nameof(ModuleEntry.Available));
-        state.TextColor = Muted;
-        state.BackgroundColor = ColorFor(UiColorRole.Overlay);
+        state.SetDynamicResource(Button.TextColorProperty, UiThemeManager.ColorKey(UiColorRole.Muted));
+        state.SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(UiColorRole.Overlay));
         state.MinimumHeightRequest = 28;
         state.Padding = new Thickness(8, 3);
         state.Triggers.Add(new DataTrigger(typeof(Button))
@@ -317,14 +333,14 @@ internal sealed partial class OscReceiverPage
             Binding = new Binding(nameof(ModuleEntry.IsEnabled)), Value = true,
             Setters =
             {
-                new Setter { Property = Button.TextColorProperty, Value = ColorFor(UiColorRole.Success) },
-                new Setter { Property = BackgroundColorProperty, Value = ColorFor(UiColorRole.Selected) }
+                new Setter { Property = Button.TextColorProperty, Value = ThemeResource(UiColorRole.Success) },
+                new Setter { Property = BackgroundColorProperty, Value = ThemeResource(UiColorRole.Selected) }
             }
         });
         state.Triggers.Add(new DataTrigger(typeof(Button))
         {
             Binding = new Binding(nameof(ModuleEntry.HasError)), Value = true,
-            Setters = { new Setter { Property = Button.TextColorProperty, Value = Warning } }
+            Setters = { new Setter { Property = Button.TextColorProperty, Value = ThemeResource(UiColorRole.Warning) } }
         });
         state.Clicked += (_, _) => ToggleModule(entry);
         ToolTipProperties.SetText(state, "Включить или отключить модуль");
@@ -335,7 +351,7 @@ internal sealed partial class OscReceiverPage
         unpin.MinimumHeightRequest = 30;
         unpin.MinimumWidthRequest = 30;
         unpin.Padding = 0;
-        unpin.BackgroundColor = ColorFor(UiColorRole.Danger);
+        unpin.SetDynamicResource(Button.TextColorProperty, UiThemeManager.ColorKey(UiColorRole.Danger));
         ToolTipProperties.SetText(unpin, "Убрать с главной");
         SemanticProperties.SetDescription(unpin, $"Убрать «{entry.Title}» с главной");
         unpin.Clicked += (_, _) =>

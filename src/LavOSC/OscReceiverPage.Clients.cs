@@ -54,7 +54,7 @@ internal sealed partial class OscReceiverPage
         };
         var panes = MakeColumns();
         var listPanel = Card(clientsList);
-        listPanel.BackgroundColor = ColorFor(UiColorRole.Surface);
+        listPanel.SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(UiColorRole.Surface));
         listPanel.Padding = new Thickness(10);
         panes.Add(listPanel);
         panes.Add(new ScrollView
@@ -87,14 +87,14 @@ internal sealed partial class OscReceiverPage
             if (!TryNumber(port.Text, 1, 65535, out int value))
             {
                 result.Text = "Укажи порт от 1 до 65535.";
-                result.TextColor = Warning;
+                result.SetDynamicResource(Label.TextColorProperty, UiThemeManager.ColorKey(UiColorRole.Warning));
             }
             else
             {
                 clientAccess.SetFeedback(client.Address, value, client.FeedbackEnabled);
                 SyncClients();
                 result.Text = "Порт сохранён.";
-                result.TextColor = ColorFor(UiColorRole.Success);
+                result.SetDynamicResource(Label.TextColorProperty, UiThemeManager.ColorKey(UiColorRole.Success));
             }
             result.IsVisible = true;
         };
@@ -122,9 +122,10 @@ internal sealed partial class OscReceiverPage
         showAll.Clicked += (_, _) => openClients();
         var panel = new Grid
         {
-            RowSpacing = 10, Padding = new Thickness(16, 12, 16, 16), BackgroundColor = ColorFor(UiColorRole.Surface),
+            RowSpacing = 10, Padding = new Thickness(16, 12, 16, 16),
             RowDefinitions = { new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star) }
         };
+        panel.SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(UiColorRole.Surface));
         panel.Add(Row(Heading("Клиенты", 18), showAll));
         panel.Add(MakeClientsList(compact: true), 0, 1);
         return panel;
@@ -135,14 +136,16 @@ internal sealed partial class OscReceiverPage
         var current = clientAccess.Snapshot();
         var blacklist = new RadioButton
         {
-            Content = "Чёрный список", GroupName = "OscClientAccessMode", TextColor = Text,
+            Content = "Чёрный список", GroupName = "OscClientAccessMode",
             IsChecked = current.Mode == ClientAccessMode.Blacklist
         };
         var whitelist = new RadioButton
         {
-            Content = "Белый список", GroupName = "OscClientAccessMode", TextColor = Text,
+            Content = "Белый список", GroupName = "OscClientAccessMode",
             IsChecked = current.Mode == ClientAccessMode.Whitelist
         };
+        blacklist.SetDynamicResource(RadioButton.TextColorProperty, UiThemeManager.ColorKey(UiColorRole.Text));
+        whitelist.SetDynamicResource(RadioButton.TextColorProperty, UiThemeManager.ColorKey(UiColorRole.Text));
         blacklist.Margin = new Thickness(0, 0, 12, 0);
         var modes = new FlexLayout
         {
@@ -176,7 +179,7 @@ internal sealed partial class OscReceiverPage
         SemanticProperties.SetDescription(address, "IPv4 клиента");
         var add = MakeButton("Добавить IP");
         var warning = Caption();
-        warning.TextColor = Warning;
+        warning.SetDynamicResource(Label.TextColorProperty, UiThemeManager.ColorKey(UiColorRole.Warning));
         warning.IsVisible = false;
         add.Clicked += (_, _) =>
         {
@@ -221,11 +224,11 @@ internal sealed partial class OscReceiverPage
             address.SetBinding(Label.TextProperty, nameof(OscClientEntry.Address));
             var state = Caption();
             state.SetBinding(Label.TextProperty, nameof(OscClientEntry.State));
-            state.TextColor = ColorFor(UiColorRole.Danger);
+            state.SetDynamicResource(Label.TextColorProperty, UiThemeManager.ColorKey(UiColorRole.Danger));
             state.Triggers.Add(new DataTrigger(typeof(Label))
             {
                 Binding = new Binding(nameof(OscClientEntry.Allowed)), Value = true,
-                Setters = { new Setter { Property = Label.TextColorProperty, Value = ColorFor(UiColorRole.Success) } }
+                Setters = { new Setter { Property = Label.TextColorProperty, Value = ThemeResource(UiColorRole.Success) } }
             });
             var outgoing = Caption();
             outgoing.SetBinding(Label.TextProperty, nameof(OscClientEntry.FeedbackState));
@@ -268,7 +271,7 @@ internal sealed partial class OscReceiverPage
             var row = Row(info, access);
             row.ColumnSpacing = 6;
             row.Padding = new Thickness(10, 7);
-            row.BackgroundColor = Panel;
+            row.SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(UiColorRole.Card));
             row.Margin = new Thickness(0, 0, 0, 2);
             ApplyListItemStates(row);
             return row;

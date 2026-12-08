@@ -1,3 +1,4 @@
+using Laveyana.Maui.UI.Themes;
 using System.ComponentModel;
 using Microsoft.Maui.Controls;
 
@@ -37,7 +38,7 @@ internal sealed partial class OscReceiverPage
             if (port is not int listeningPort)
                 return;
 
-            discoveryStatus.TextColor = Muted;
+            discoveryStatus.SetDynamicResource(Label.TextColorProperty, UiThemeManager.ColorKey(UiColorRole.Muted));
             discoveryStatus.Text = "Регистрация Zeroconf…";
             advertisement = new OscHostAdvertisement(listeningPort);
             await advertisement.WaitUntilRegisteredAsync();
@@ -50,7 +51,7 @@ internal sealed partial class OscReceiverPage
             if (version == advertisementVersion && !closed)
             {
                 discoveryStatus.IsVisible = port.HasValue;
-                discoveryStatus.TextColor = Warning;
+                discoveryStatus.SetDynamicResource(Label.TextColorProperty, UiThemeManager.ColorKey(UiColorRole.Warning));
                 discoveryStatus.Text = $"Zeroconf недоступен. Возможно подключение по IP. {exception.Message}";
             }
         }
