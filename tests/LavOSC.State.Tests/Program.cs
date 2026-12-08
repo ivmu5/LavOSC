@@ -56,7 +56,7 @@ Console.WriteLine("LavOSC job lifetime checks passed.");
 static async Task CheckJobLifetime()
 {
     var key = new UiKey<UiResourceGroup>("vjoy-test");
-    await using var coordinator = new UiResourceCoordinator(new UiResourceProfile(new(1, 1, 1)));
+    using var coordinator = new UiResourceCoordinator(new UiResourceProfile(new(1, 1, 1)));
     await using var scheduler = new UiJobScheduler(coordinator, capacity: 4);
     await using var group = scheduler.CreateGroup(key);
     var options = new UiJobOptions(new(key, MinimumCpu: 1, PreferredCpu: 1,
