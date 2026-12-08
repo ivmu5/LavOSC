@@ -70,7 +70,8 @@ internal sealed partial class OscReceiverPage : ContentPage
 
     public OscReceiverPage(IReadOnlyList<IOscModule> modules)
     {
-        SetDynamicResource(BackgroundColorProperty, UiThemeManager.ColorKey(UiColorRole.Background));
+        // The page surrounds the window-scoped workspace. Its background is
+        // synchronized by ApplyAppearanceToWindow, not global theme resources.
         router = new(clientAccess.Accept);
         var preferences = Preferences.Default;
         port.Text = preferences.Get("OscPort", 8000).ToString(CultureInfo.InvariantCulture);
