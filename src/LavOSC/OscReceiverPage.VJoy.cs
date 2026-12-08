@@ -1,11 +1,21 @@
 using Laveyana.LavOSC.Modules.Pedals;
 using Laveyana.LavOSC.Modules.Wheel;
 using Microsoft.Maui.Storage;
+using Laveyana.Maui.UI.Core;
+using Laveyana.Maui.UI.Resources;
+using Laveyana.Maui.UI.Scheduling;
+using Laveyana.Maui.UI.Notifications;
 
 namespace Laveyana.LavOSC;
 
 internal sealed partial class OscReceiverPage
 {
+    internal static readonly UiKey<UiResourceGroup> VJoyWork = new("lavosc.vjoy");
+    private UiJobGroup? vJoyJobs;
+    private UiJobNotificationAdapter? jobCards;
+    private Task activePreparation = Task.CompletedTask;
+    private long preparationGeneration;
+
     private VJoyAxes GetInactiveOutputAxes() => GetInactiveOutputAxes(
         session?.Snapshot().OutputActive == true, pedals?.Snapshot().OutputActive == true);
 
@@ -15,7 +25,7 @@ internal sealed partial class OscReceiverPage
 
     private async Task ConnectReadyOutputAsync()
     {
-        if (working || closed || pendingOutputs == VJoyAxes.None)
+        if (working || closed || vJoyJobs is null || pendingOutputs == VJoyAxes.None)
             return;
 
         VJoyAxes axes = VJoyAxes.None;
@@ -32,10 +42,17 @@ internal sealed partial class OscReceiverPage
         await PrepareVJoyAsync(arm: true, axes);
     }
 
-    private async Task PrepareVJoyAsync(bool arm, VJoyAxes axes)
+    private Task PrepareVJoyAsync(bool arm, VJoyAxes axes)
     {
-        if (working || closed || axes == VJoyAxes.None)
-            return;
+        if (working || closed || vJoyJobs is null || axes == VJoyAxes.None)
+            return Task.CompletedTask;
+
+        activePreparation = PrepareVJoyCoreAsync(vJoyJobs, arm, axes);
+        return activePreparation;
+    }
+
+    private async Task PrepareVJoyCoreAsync(UiJobGroup jobs, bool arm, VJoyAxes axes)
+    {
 
         WheelSession? currentWheel = session;
         PedalSession? currentPedals = pedals;
@@ -65,20 +82,65 @@ internal sealed partial class OscReceiverPage
         vJoyError = null;
         vJoyMessage = "Поиск установленного vJoy…";
         Refresh();
-        var token = lifetime.Token;
+        long generation = ++preparationGeneration;
+        // Never return a disposable native output through UiResult: the scheduler
+        // may discard a successful callback value if cancellation wins at completion.
+        // This local has one worker writer; the UI reads it only after joining the job.
+        VJoyOutput? pending = null;
+        UiJobHandle<VJoyPreparation>? job = null;
+        bool tracked = false;
         try
         {
             var progress = new Progress<VJoyProgress>(update =>
             {
-                if (closed || !working)
+                if (closed || !working || generation != preparationGeneration)
                     return;
                 vJoyMessage = update.Message;
                 vJoyScan = update.Scan;
                 Refresh();
             });
-            var prepared = await Task.Run(() => VJoySetup.PrepareAsync(options, progress, token), token);
+
+            var request = new UiResourceRequest(VJoyWork, MinimumCpu: 1, PreferredCpu: 1,
+                MaximumCpu: 1, Reads: 1, Writes: 1, Priority: UiResourcePriority.AboveNormal)
+                { WaitForProfileChanges = false };
+            job = jobs.Submit<VJoyPreparation>(new UiJobOptions(request, UiJobExecution.Serial), async context =>
+            {
+                await context.CheckpointAsync();
+                var prepared = await VJoySetup.PrepareAsync(options, progress, context.Stopping).ConfigureAwait(false);
+                // Pausing is cooperative. Never suspend halfway through an elevated
+                // driver configuration operation or hold a native output while paused.
+                await context.CheckpointAsync();
+                if (arm)
+                {
+                    context.Stopping.ThrowIfCancellationRequested();
+                    pending = VJoyOutput.Connect((uint)prepared.Id, prepared.Scan.DllPath, axes);
+                }
+                return prepared;
+            });
+
+            try
+            {
+                tracked = jobCards?.TryTrack(job, arm ? "Подготовка выхода vJoy" : "Подготовка vJoy",
+                    VJoyOutput.FormatAxes(axes)) == true;
+            }
+            catch (Exception failure)
+            {
+                System.Diagnostics.Debug.WriteLine(failure);
+            }
+
+            // Do not cancel the wait independently: a late native acquisition must
+            // always be observed and cleaned up before this operation is released.
+            var result = await job.WaitAsync();
             if (closed)
                 return;
+            if (result.Status == UiResultStatus.Cancelled)
+            {
+                vJoyMessage = "Подготовка vJoy отменена.";
+                if (!tracked) notifications?.ShowNotification("vJoy", vJoyMessage);
+                return;
+            }
+            if (!result.TryGetValue(out var prepared))
+                throw new InvalidOperationException(result.Error?.Message ?? "Не удалось подготовить vJoy.");
 
             vJoyScan = prepared.Scan;
             preparedDeviceId = prepared.Id;
@@ -88,60 +150,62 @@ internal sealed partial class OscReceiverPage
             if (!arm)
             {
                 pendingOutputs |= GetInactiveOutputAxes();
+                if (!tracked) notifications?.ShowNotification("vJoy", vJoyMessage);
                 return;
             }
             if (!SessionIsCurrent())
                 return;
 
-            vJoyMessage = $"Подключение к устройству №{prepared.Id}…";
-            Refresh();
-            VJoyOutput? pending = await Task.Run(() => VJoyOutput.Connect((uint)prepared.Id, prepared.Scan.DllPath, axes), token);
-            try
+            // Transfer ownership only when the session actually invokes the
+            // acquisition delegate. A session that rejects the output leaves
+            // the pending handle owned by this operation.
+            VJoyOutput TakeOutput()
             {
-                if (closed || !SessionIsCurrent())
-                    return;
-
-                if (axes == VJoyAxes.X)
-                {
-                    currentWheel!.EnableOutput(() => pending);
-                    if (!currentWheel.Snapshot().OutputActive)
-                        throw new InvalidOperationException(currentWheel.Snapshot().Notice ?? "Руль не подключён к vJoy.");
-                    wheelDeviceId = prepared.Id;
-                    wheelModule.SetError(null);
-                }
-                else
-                {
-                    currentPedals!.EnableOutput(() => pending);
-                    pedalDeviceId = prepared.Id;
-                    pedalsModule.SetError(null);
-                }
-
+                var output = pending ?? throw new InvalidOperationException("Выход vJoy не подготовлен.");
                 pending = null;
-                vJoyMessage = $"Устройство №{prepared.Id} · {VJoyOutput.FormatAxes(axes)}";
-                Preferences.Default.Set("VJoyDevice", prepared.Id);
+                return output;
             }
-            finally
+
+            if (axes == VJoyAxes.X)
             {
-                pending?.Dispose();
+                currentWheel!.EnableOutput(TakeOutput);
+                if (!currentWheel.Snapshot().OutputActive)
+                    throw new InvalidOperationException(currentWheel.Snapshot().Notice ?? "Руль не подключён к vJoy.");
+                wheelDeviceId = prepared.Id;
+                wheelModule.SetError(null);
             }
+            else
+            {
+                currentPedals!.EnableOutput(TakeOutput);
+                if (!currentPedals.Snapshot().OutputActive)
+                    throw new InvalidOperationException("Педали не подключены к vJoy.");
+                pedalDeviceId = prepared.Id;
+                pedalsModule.SetError(null);
+            }
+
+            vJoyMessage = $"Устройство №{prepared.Id} · {VJoyOutput.FormatAxes(axes)}";
+            Preferences.Default.Set("VJoyDevice", prepared.Id);
+            if (!tracked) notifications?.ShowNotification("vJoy подключён", vJoyMessage);
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
+        catch (Exception exception)
         {
-        }
-        catch (Exception exception) when (exception is InvalidOperationException or
-            UnauthorizedAccessException or IOException or System.Security.SecurityException)
-        {
+            if (closed) return;
             vJoyError = exception.Message;
             if (arm && SessionIsCurrent())
                 (axes == VJoyAxes.X ? wheelModule : pedalsModule).SetError(exception.Message);
+            // A successful driver job can still fail when attached to a session.
+            // Report that failure separately rather than hiding it behind a green card.
+            if (!tracked || job?.Snapshot.Status == UiJobStatus.Succeeded)
+                notifications?.ShowNotification("Ошибка vJoy", exception.Message);
         }
         finally
         {
-            working = false;
-            if (closed)
-                lifetime.Dispose();
-            else
-                Refresh();
+            try { pending?.Dispose(); }
+            finally
+            {
+                working = false;
+                if (!closed) Refresh();
+            }
         }
     }
 

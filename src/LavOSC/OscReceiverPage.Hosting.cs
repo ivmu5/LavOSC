@@ -6,6 +6,8 @@ using Laveyana.Maui.UI.Dispatching;
 using Laveyana.Maui.UI.Input;
 using Laveyana.Maui.UI.Navigation;
 using Laveyana.Maui.UI.Notifications;
+using Laveyana.Maui.UI.Scheduling;
+using Microsoft.Extensions.DependencyInjection;
 using Laveyana.Maui.UI.Themes;
 using Laveyana.Maui.UI.Windowing;
 using Laveyana.Maui.UI.Windows.Display;
@@ -65,6 +67,27 @@ internal sealed partial class OscReceiverPage
         navigation = service;
         workspace.UseOverlays();
         notifications = workspace.UseNotifications();
+        vJoyJobs = applicationScope.Services.GetRequiredService<UiJobScheduler>().CreateGroup(VJoyWork);
+        jobCards = notifications.ObserveJobs(new()
+        {
+            MaximumActive = 4,
+            Pause = "Приостановить", Resume = "Продолжить",
+            Cancel = "Отменить", Cancelling = "Отмена…",
+            StatusText = status => status switch
+            {
+                UiJobStatus.Queued => "В очереди",
+                UiJobStatus.WaitingForDependencies => "Ожидание зависимостей",
+                UiJobStatus.WaitingForResources => "Ожидание ресурсов",
+                UiJobStatus.Running => "Выполняется",
+                UiJobStatus.Paused => "Приостановлено",
+                UiJobStatus.Waiting => "Ожидание",
+                UiJobStatus.WaitingForRetry => "Ожидание повтора",
+                UiJobStatus.Succeeded => "Завершено",
+                UiJobStatus.Failed => "Ошибка",
+                UiJobStatus.Cancelled => "Отменено",
+                _ => status.ToString()
+            }
+        });
         service.Root.Changed += (_, snapshot) =>
         {
             if (Dispatcher.IsDispatchRequired)
@@ -118,7 +141,18 @@ internal sealed partial class OscReceiverPage
                     nativeInput?.Dispose();
                     chrome?.Dispose();
                     visualRefresh?.Dispose();
-                    await workspace.DisposeAsync();
+                    try
+                    {
+                        if (vJoyJobs is not null)
+                            await vJoyJobs.DisposeAsync();
+                    }
+                    finally
+                    {
+                        // The job may have finished with an unclaimed native output.
+                        // Join the UI-side completion before releasing the workspace.
+                        try { await activePreparation; }
+                        finally { await workspace.DisposeAsync(); }
+                    }
                 }
                 catch (Exception failure) { Debug.WriteLine(failure); }
                 finally
